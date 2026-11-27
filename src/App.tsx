@@ -21,6 +21,7 @@ import { Profile } from "./views/Profile";
 import { easeOut } from "./lib/ui";
 import { Settings } from "./views/Settings";
 import { profileUrl } from "./lib/profile";
+import { Trades } from "./views/Trades";
 
 const REPO = "https://github.com/hagizao/deadcards";
 
@@ -32,7 +33,7 @@ function GitHubIcon() {
   );
 }
 
-type Tab = "home" | "teams" | "tierlist" | "collection" | "redeem" | "compare" | "editor" | "privacy" | "terms" | "feedback" | "profile" | "settings";
+type Tab = "home" | "teams" | "tierlist" | "collection" | "redeem" | "compare" | "editor" | "privacy" | "terms" | "feedback" | "profile" | "settings" | "trades";
 const TABS = ["teams", "tierlist", "collection", "redeem", "compare"] as const;
 const NAV_ICON = { teams: "shield", tierlist: "bars", collection: "cards", redeem: "ticket", compare: "versus" } as const;
 
@@ -259,12 +260,14 @@ function Shell() {
   const [focusTeam, setFocusTeam] = useState<string>();
   const [spotlight, setSpotlight] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  const [tradeRecipient, setTradeRecipient] = useState("");
   const { me } = useData();
   const t = useT(S);
   const go = (id: Tab) => { setFocusTeam(undefined); setTab(id); };
   const openTeam = (id: string) => { setFocusTeam(id); setTab("teams"); };
   const editCard = (id: string) => { setSpotlight(null); setEditId(id); setTab("editor"); };
   const openProfile = (id: string) => { setProfileId(id); setTab("profile"); };
+  const openTrades = (handle = "") => { setTradeRecipient(handle); setTab("trades"); };
   useEffect(() => { window.scrollTo(0, 0); }, [tab, profileId]);
   const [linkResult, setLinkResult] = useState<LinkResult>();
   useEffect(() => {
@@ -302,7 +305,7 @@ function Shell() {
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
             <LangMenu />
-            <Account onProfile={() => { if (me) openProfile(me.handle ?? me.id); }} onSettings={() => setTab("settings")} onEditor={() => setTab("editor")} />
+            <Account onProfile={() => { if (me) openProfile(me.handle ?? me.id); }} onSettings={() => setTab("settings")} onEditor={() => setTab("editor")} onTrades={() => openTrades()} />
           </div>
         </div>
       </header>
@@ -321,7 +324,8 @@ function Shell() {
             {tab === "collection" && <Collection onOpenCard={setSpotlight} />}
             {tab === "redeem" && <Redeem onOpenCard={setSpotlight} />}
             {tab === "compare" && <Compare onOpenCard={setSpotlight} />}
-            {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={setSpotlight} onRedeem={() => setTab("redeem")} />}
+            {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={setSpotlight} onRedeem={() => setTab("redeem")} onTrade={openTrades} />}
+            {tab === "trades" && <Trades key={`${me?.id}:${tradeRecipient}`} recipientHandle={tradeRecipient} onOpenCard={setSpotlight} />}
             {tab === "settings" && me && <Settings link={linkResult} />}
             {tab === "editor" && me?.admin && <Editor editId={editId} onEditId={setEditId} />}
             {(tab === "privacy" || tab === "terms") && <Legal page={tab} />}

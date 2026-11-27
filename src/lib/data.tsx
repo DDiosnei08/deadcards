@@ -3,6 +3,8 @@ import type { AppData, HeroArt } from "./types";
 import type { InventoryPack, PackKind, PackType } from "./packs";
 import { DEFAULT_TIER_CONFIG } from "./cards";
 import { strings, useT } from "./i18n";
+import { TRADES_PATH, type CreateTrade, type TradeFolder, type TradePage } from "./trades";
+import type { PublicProfile } from "./profile";
 
 type ApiHero = { name: string; player_selectable?: boolean; images?: { icon_hero_card_webp?: string; icon_image_small_webp?: string } };
 
@@ -31,8 +33,8 @@ export async function call(path: string, init: RequestInit) {
   return body;
 }
 
-async function get<T>(path: string): Promise<T> {
-  const r = await fetch(path);
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(path, { signal });
   const body = (await r.json().catch(() => ({}))) as T & { error?: string; code?: string };
   if (!r.ok) throw Object.assign(new Error(body.error ?? `HTTP ${r.status}`), { code: body.code });
   return body;
@@ -46,6 +48,11 @@ async function post<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  tradeProfile: (handle: string) => get<PublicProfile>(`/api/users/${encodeURIComponent(handle)}`),
+  trades: (folder: TradeFolder, before?: number, signal?: AbortSignal) =>
+    get<TradePage>(`${TRADES_PATH}?folder=${folder}${before ? `&before=${before}` : ""}`, signal),
+  createTrade: (body: CreateTrade) => call(TRADES_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  tradeAction: (id: string, action: "accept" | "decline" | "cancel") => post(`${TRADES_PATH}/${encodeURIComponent(id)}/${action}`),
   save: (kind: "players" | "teams" | "heroes" | "settings", id: string, body: unknown) =>
     call(`/api/${kind}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   promote: (id: string) => call(`/api/players/${encodeURIComponent(id)}/promote`, { method: "POST" }),

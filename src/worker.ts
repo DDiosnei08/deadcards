@@ -7,6 +7,7 @@ import { PROFILE_CARD_PATH } from "./lib/profile";
 import { HOME_FEATURED_MAX, type ArtCredit } from "./lib/types";
 import { imgUrl, parse, playerFromRow } from "./rows";
 import { packTypes, packs } from "./packs";
+import { trades } from "./trades";
 
 export interface Env {
   DB: D1Database;
@@ -375,6 +376,7 @@ export default {
     }
     if (url.pathname.startsWith("/api/account/link/")) return accountLink(env, request, url.pathname.slice("/api/account/link/".length));
     if (url.pathname === PROFILE_CARD_PATH) return profileCard(env, request);
+    if (url.pathname === "/api/trades" || url.pathname.startsWith("/api/trades/")) return trades(env, request, url.pathname.slice("/api/trades/".length));
     const fav = url.pathname.match(/^\/api\/favorites\/([^/]+)$/);
     if (fav) return favorite(env, request, decode(fav[1]) ?? "");
     const profileUser = url.pathname.match(/^\/api\/users\/([^/]+)$/);

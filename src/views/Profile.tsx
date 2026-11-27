@@ -18,7 +18,7 @@ const S = strings({
     progress: "Progresso", best: "Maior OVR", catalog: (owned: number, total: number) => `${owned} de ${total} cartas`,
     rarity: "Filtrar por raridade", all: "Todas", search: "Buscar cartas", searchPlaceholder: "Jogador, herói ou time…",
     noResults: "Nenhuma carta corresponde aos filtros.", more: (n: number) => `Mostrar mais (${n})`,
-    name: "Nome na carta", hero: "Herói", role: "Função", stats: "Atributos",
+    name: "Nome na carta", hero: "Herói", role: "Função", stats: "Atributos", trade: "Propor troca",
     hint: "Defina como você se vê no jogo. A carta aparece só no seu perfil, fora da tier list.",
     save: "Salvar carta", saving: "Salvando…", cancel: "Cancelar", unsaved: "Alterações não salvas.",
     loading: "Carregando perfil…", history: "Histórico de versões",
@@ -32,7 +32,7 @@ const S = strings({
     progress: "Progress", best: "Highest OVR", catalog: (owned: number, total: number) => `${owned} of ${total} cards`,
     rarity: "Filter by rarity", all: "All", search: "Search cards", searchPlaceholder: "Player, hero or team…",
     noResults: "No cards match your filters.", more: (n: number) => `Show more (${n})`,
-    name: "Name on card", hero: "Hero", role: "Role", stats: "Attributes",
+    name: "Name on card", hero: "Hero", role: "Role", stats: "Attributes", trade: "Offer a trade",
     hint: "Set how you see yourself in game. The card only shows on your profile, outside the tier list.",
     save: "Save card", saving: "Saving…", cancel: "Cancel", unsaved: "Unsaved changes.",
     loading: "Loading profile…", history: "Version history",
@@ -46,7 +46,7 @@ const S = strings({
     progress: "Progreso", best: "OVR más alto", catalog: (owned: number, total: number) => `${owned} de ${total} cartas`,
     rarity: "Filtrar por rareza", all: "Todas", search: "Buscar cartas", searchPlaceholder: "Jugador, héroe o equipo…",
     noResults: "Ninguna carta coincide con los filtros.", more: (n: number) => `Mostrar más (${n})`,
-    name: "Nombre en la carta", hero: "Héroe", role: "Rol", stats: "Atributos",
+    name: "Nombre en la carta", hero: "Héroe", role: "Rol", stats: "Atributos", trade: "Proponer intercambio",
     hint: "Define cómo te ves en el juego. La carta solo aparece en tu perfil, fuera de la tier list.",
     save: "Guardar carta", saving: "Guardando…", cancel: "Cancelar", unsaved: "Cambios sin guardar.",
     loading: "Cargando perfil…", history: "Historial de versiones",
@@ -71,7 +71,7 @@ function issueOf(error: unknown): Issue {
   return code === "invalid_card" || code === "login" || code === "not_found" ? code : "unavailable";
 }
 
-export function Profile({ userId, onOpenCard, onRedeem }: { userId: string; onOpenCard: (id: string) => void; onRedeem: () => void }) {
+export function Profile({ userId, onOpenCard, onRedeem, onTrade }: { userId: string; onOpenCard: (id: string) => void; onRedeem: () => void; onTrade: (handle: string) => void }) {
   const t = useT(S);
   const { me, settings } = useData();
   const [profile, setProfile] = useState<PublicProfile>();
@@ -154,6 +154,7 @@ export function Profile({ userId, onOpenCard, onRedeem }: { userId: string; onOp
             ) : <p className="text-sm text-zinc-400">{t.noCard}</p>}
             <div className="flex flex-wrap items-center gap-2 md:mt-auto">
               {owner && <button type="button" onClick={() => setEditing(true)} className={primaryBtn}>{card ? t.edit : t.create}</button>}
+              {me && !owner && profile.handle && <button type="button" onClick={() => onTrade(profile.handle!)} className={primaryBtn}>{t.trade}</button>}
               <button type="button" onClick={share} className={pill(false)}>{t.share}</button>
               {card && <CardExportButton cardRef={cardRef} name={card.name} />}
               {copy && <p role="status" className={`text-sm ${copy === "copied" ? "text-emerald-300" : "text-red-300"}`}>{t[copy]}</p>}

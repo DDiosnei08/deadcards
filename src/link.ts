@@ -86,6 +86,10 @@ export async function accountLink(env: Env, request: Request, step: string): Pro
   const noCard = "NOT EXISTS (SELECT 1 FROM profile_cards WHERE user_id = ?1)";
   await env.DB.batch([
     env.DB.prepare("PRAGMA defer_foreign_keys = on"),
+    // Trocas entre as duas contas deixam de ter duas pessoas; as demais propostas e o histórico acompanham a conta.
+    env.DB.prepare("UPDATE card_trades SET status = 'cancelled', updated_at = unixepoch() WHERE status = 'pending' AND ((sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1))").bind(source, target),
+    env.DB.prepare("UPDATE card_trades SET sender_id = ?1 WHERE sender_id = ?2").bind(target, source),
+    env.DB.prepare("UPDATE card_trades SET recipient_id = ?1 WHERE recipient_id = ?2").bind(target, source),
     // Moved logins get a fresh createdAt so the target's original first login still decides admin.
     env.DB.prepare(`UPDATE "account" SET "userId" = ?1, "createdAt" = ?3, "updatedAt" = ?3 WHERE "userId" = ?2`).bind(target, source, now),
     env.DB.prepare("INSERT OR IGNORE INTO user_cards (user_id, player_id, redeemed_at) SELECT ?1, player_id, redeemed_at FROM user_cards WHERE user_id = ?2").bind(target, source),
