@@ -4,7 +4,7 @@ import type { AppData, HeroArt } from "./types";
 import type { InventoryPack, PackKind, PackType } from "./packs";
 import { DEFAULT_TIER_CONFIG } from "./cards";
 import { strings, useT } from "./i18n";
-import { TRADES_PATH, type CreateTrade, type TradeFolder, type TradePage } from "./trades";
+import { TRADES_PATH, type CreateTrade, type TradeFolder, type TradePage, type TradeLists, type TradeListKind, type TradeMatches, type TradeSummary, type TradeNotifications } from "./trades";
 import type { PublicProfile } from "./profile";
 
 type ApiHero = { name: string; player_selectable?: boolean; images?: { icon_hero_card_webp?: string; icon_image_small_webp?: string } };
@@ -54,6 +54,12 @@ export const api = {
     get<TradePage>(`${TRADES_PATH}?folder=${folder}${before ? `&before=${before}` : ""}`, signal),
   createTrade: (body: CreateTrade) => call(TRADES_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   tradeAction: (id: string, action: "accept" | "decline" | "cancel") => post(`${TRADES_PATH}/${encodeURIComponent(id)}/${action}`),
+  tradeSummary: () => get<TradeSummary>(`${TRADES_PATH}/summary`),
+  tradeNotifications: (before?: number) => get<TradeNotifications>(`${TRADES_PATH}/notifications${before ? `?before=${before}` : ""}`),
+  readTradeNotifications: () => call(`${TRADES_PATH}/notifications/read`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ all: true }) }),
+  tradeLists: (key?: string, signal?: AbortSignal) => get<TradeLists>(`/api/trade-lists${key ? `/${encodeURIComponent(key)}` : ""}`, signal),
+  setTradeList: (playerId: string, kind: TradeListKind, enabled: boolean) => call("/api/trade-lists", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ playerId, kind, enabled }) }) as Promise<TradeLists>,
+  tradeMatches: (after?: string) => get<TradeMatches>(`/api/trade-lists/matches${after ? `?after=${encodeURIComponent(after)}` : ""}`),
   save: (kind: "players" | "teams" | "heroes" | "settings" | "tournaments" | "schedule", id: string, body: unknown) =>
     call(`/api/${kind}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   promote: (id: string) => call(`/api/players/${encodeURIComponent(id)}/promote`, { method: "POST" }),

@@ -9,7 +9,7 @@ const S = strings<{ updated: (date: string) => string; privacy: Page; terms: Pag
     privacy: {
       title: "Privacidade",
       items: [
-        ["Trocas", "Guardamos os participantes, as cartas, o prazo e o resultado das propostas para realizar as trocas e mostrar o histórico. Cada proposta e seu histórico ficam disponíveis aos dois participantes. As cartas recebidas passam a integrar a coleção pública do perfil."],
+        ["Trocas", "Guardamos os participantes, as cartas, o prazo, as contrapropostas e os resultados para realizar trocas e mostrar o histórico. Propostas, histórico e avisos ficam disponíveis aos participantes. As listas de desejos e de cartas oferecidas são públicas no perfil, assim como as cartas recebidas na coleção."],
         ["O que coletamos", "Só ao entrar com Twitch ou Google: nome, e-mail, foto de perfil e o ID da conta, fornecidos pelo próprio serviço. Da Twitch, lemos seu nick. Guardamos também as cartas que você resgatou e a carta que você montar no perfil."],
         ["Para que usamos", "Para manter você logado e mostrar seu perfil. Não vendemos e não usamos para anúncios."],
         ["Perfil público", "Seu perfil tem um link público. Qualquer pessoa com o link vê seu nome, sua foto de perfil, a carta que você montou e as cartas que você resgatou. Seu @ (nick da Twitch ou do canal do YouTube) aparece no link. E-mail e ID da conta nunca aparecem. Se você vincular uma conta da Twitch e uma do Google, elas viram um perfil só, com as cartas das duas."],
@@ -37,7 +37,7 @@ const S = strings<{ updated: (date: string) => string; privacy: Page; terms: Pag
     privacy: {
       title: "Privacy",
       items: [
-        ["Trades", "We store the participants, cards, deadline, and result of offers to carry out trades and show their history. Each offer and its history are available to both participants. Received cards become part of the profile's public collection."],
+        ["Trades", "We store participants, cards, deadlines, counteroffers, and results to carry out trades and show their history. Offers, history, and notifications are available to the participants. Wishlists and offered cards are public on the profile, as are received cards in the collection."],
         ["What we collect", "Only when you sign in with Twitch or Google: your name, email, profile picture and account ID, provided by the service itself. From Twitch, we read your username. We also store the cards you have redeemed and the card you build on your profile."],
         ["What we use it for", "To keep you signed in and show your profile. We don't sell it or use it for ads."],
         ["Public profile", "Your profile has a public link. Anyone with the link can see your name, your profile picture, the card you built and the cards you have redeemed. Your @ (Twitch username or YouTube channel handle) shows in the link. Your email and account ID are never shown. If you link a Twitch and a Google account, they become a single profile with the cards from both."],
@@ -65,7 +65,7 @@ const S = strings<{ updated: (date: string) => string; privacy: Page; terms: Pag
     privacy: {
       title: "Privacidad",
       items: [
-        ["Intercambios", "Guardamos los participantes, las cartas, el plazo y el resultado de las propuestas para realizar los intercambios y mostrar el historial. Cada propuesta y su historial están disponibles para sus dos participantes. Las cartas recibidas pasan a formar parte de la colección pública del perfil."],
+        ["Intercambios", "Guardamos participantes, cartas, plazos, contrapropuestas y resultados para realizar intercambios y mostrar el historial. Propuestas, historial y avisos están disponibles para los participantes. Las listas de deseos y cartas ofrecidas son públicas en el perfil, al igual que las cartas recibidas en la colección."],
         ["Qué recopilamos", "Solo cuando inicias sesión con Twitch o Google: nombre, correo, foto de perfil e ID de la cuenta, que nos da el propio servicio. De Twitch, leemos tu nick. También guardamos las cartas que canjeaste y la carta que armes en tu perfil."],
         ["Para qué lo usamos", "Para mantenerte con la sesión iniciada y mostrar tu perfil. No lo vendemos y no lo usamos para anuncios."],
         ["Perfil público", "Tu perfil tiene un enlace público. Cualquiera con el enlace ve tu nombre, tu foto de perfil, la carta que armaste y las cartas que canjeaste. Tu @ (nick de Twitch o del canal de YouTube) aparece en el enlace. El correo y el ID de la cuenta nunca aparecen. Si vinculas una cuenta de Twitch y una de Google, se convierten en un solo perfil con las cartas de ambas."],

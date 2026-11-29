@@ -1,17 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Card } from "../components/Card";
+import { TradeActivity, TradeMatchesPanel } from "../components/TradeActivity";
+import { tradesChanged } from "../lib/tradeAlerts";
+import { refreshTradeLists } from "../lib/tradeLists";
 import { getPlayerOvr } from "../lib/cards";
 import { api, useData } from "../lib/data";
 import { strings, useLocale, useT } from "../lib/i18n";
 import { refreshMyCards, useMyCards } from "../lib/myCards";
 import type { PublicProfile } from "../lib/profile";
-import type { TradeFolder, TradeItem, TradePage, TradeSide } from "../lib/trades";
+import type { TradeFolder, TradeItem, TradeOffer, TradePage, TradeSide } from "../lib/trades";
 import { field, pageTitle, pill, primaryBtn } from "../lib/ui";
 import { SignInOptions } from "./Login";
 
 const S = strings({
   pt: {
     title: "Trocas", new: "Nova proposta", handle: "@ da outra pessoa", find: "Buscar coleção", searching: "Buscando…", ovr: "OVR",
+    counter: "Fazer contraproposta", counterTitle: "Contraproposta", counterSend: "Enviar contraproposta", counterCancel: "Cancelar edição", counterHint: "A proposta anterior será substituída. A outra pessoa precisa aceitar os novos termos.", counterDeadline: "Sem outra data, mantém o vencimento da proposta anterior.", replaced: "Substituída por contraproposta", awaitingYou: "Precisa da sua resposta", awaitingOther: "Aguardando a outra pessoa",
     give: "Você entrega", receive: "Você recebe", choose: "Escolha uma carta", deadline: "Prazo combinado (opcional)",
     defaultDeadline: "Sem outra data, a proposta vence em 7 dias.", send: "Enviar proposta", sending: "Enviando…", sent: "Proposta enviada.",
     conditions: "Ao aceitar, as duas cartas mudam de dono. Até lá, a disponibilidade pode mudar.",
@@ -24,6 +28,7 @@ const S = strings({
   },
   en: {
     title: "Trades", new: "New offer", handle: "Other person's @", find: "Find collection", searching: "Searching…", ovr: "OVR",
+    counter: "Make counteroffer", counterTitle: "Counteroffer", counterSend: "Send counteroffer", counterCancel: "Cancel editing", counterHint: "This replaces the previous offer. The other person must accept the new terms.", counterDeadline: "Without another date, keeps the previous offer's deadline.", replaced: "Replaced by counteroffer", awaitingYou: "Needs your response", awaitingOther: "Waiting for the other person",
     give: "You give", receive: "You receive", choose: "Choose a card", deadline: "Agreed deadline (optional)",
     defaultDeadline: "Without another date, the offer expires in 7 days.", send: "Send offer", sending: "Sending…", sent: "Offer sent.",
     conditions: "Accepting transfers both cards. Availability may change until then.",
@@ -36,6 +41,7 @@ const S = strings({
   },
   es: {
     title: "Intercambios", new: "Nueva propuesta", handle: "@ de la otra persona", find: "Buscar colección", searching: "Buscando…", ovr: "OVR",
+    counter: "Hacer contrapropuesta", counterTitle: "Contrapropuesta", counterSend: "Enviar contrapropuesta", counterCancel: "Cancelar edición", counterHint: "La propuesta anterior será reemplazada. La otra persona debe aceptar los nuevos términos.", counterDeadline: "Sin otra fecha, mantiene el vencimiento de la propuesta anterior.", replaced: "Reemplazada por contrapropuesta", awaitingYou: "Necesita tu respuesta", awaitingOther: "Esperando a la otra persona",
     give: "Entregas", receive: "Recibes", choose: "Elige una carta", deadline: "Plazo acordado (opcional)",
     defaultDeadline: "Sin otra fecha, la propuesta vence en 7 días.", send: "Enviar propuesta", sending: "Enviando…", sent: "Propuesta enviada.",
     conditions: "Al aceptar, las dos cartas cambian de dueño. La disponibilidad puede cambiar hasta entonces.",
@@ -48,24 +54,36 @@ const S = strings({
   },
 });
 
-const newDraft = (handle: string) => ({ id: crypto.randomUUID(), handle, offered: "", requested: "", deadline: "" });
+const newDraft = (handle: string, requested = "", offered = "") => ({ id: crypto.randomUUID(), handle, offered, requested, deadline: "" });
 
-export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?: string; onOpenCard: (id: string) => void }) {
+export function Trades({ recipientHandle = "", requestedId = "", offeredId = "", onOpenCard }: { recipientHandle?: string; requestedId?: string; offeredId?: string; onOpenCard: (id: string) => void }) {
   const t = useT(S);
   const locale = useLocale();
   const { me, players } = useData();
   const { owned } = useMyCards();
-  const [draft, setDraft] = useState(() => newDraft(recipientHandle));
+  const [draft, setDraft] = useState(() => newDraft(recipientHandle, requestedId, offeredId));
+  const [counter, setCounter] = useState<TradeOffer>();
   const [recipient, setRecipient] = useState<PublicProfile>();
   const [folder, setFolder] = useState<TradeFolder>("incoming");
   const [page, setPage] = useState<TradePage>();
   const [revision, setRevision] = useState(0);
-  const [busy, setBusy] = useState<string>();
+  const [busy, setBusy] = useState<string | undefined>(recipientHandle ? "lookup" : undefined);
   const [error, setError] = useState<string>();
   const [listError, setListError] = useState(false);
   const [notice, setNotice] = useState<"sent" | "done">();
   const userId = me?.id;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+
+  useEffect(() => {
+    if (!recipientHandle || !userId) return;
+    let active = true;
+    api.tradeProfile(recipientHandle).then((person) => {
+      if (!active) return;
+      if (person.id === userId) setError("self"); else setRecipient(person);
+    }).catch((failure: unknown) => { if (active) setError((failure as { code?: string })?.code ?? "failed"); })
+      .finally(() => { if (active) setBusy(undefined); });
+    return () => { active = false; };
+  }, [recipientHandle, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -80,6 +98,8 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
 
   const refreshOffers = () => {
     void refreshMyCards();
+    void refreshTradeLists();
+    tradesChanged();
     setPage(undefined);
     setListError(false);
     setRevision((value) => value + 1);
@@ -90,6 +110,17 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
     setError(code || "failed");
   };
   const updateDraft = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch, id: crypto.randomUUID() }));
+  const startDraft = async (handle: string, requested = "", offered = "", parent?: TradeOffer) => {
+    setBusy("lookup"); setError(undefined); setNotice(undefined); setRecipient(undefined);
+    setCounter(parent); setDraft(newDraft(handle, requested, offered));
+    window.scrollTo({ top: 0, behavior: "instant" });
+    try {
+      const person = await api.tradeProfile(handle);
+      if (person.id === userId) return setError("self");
+      setRecipient(person);
+      document.getElementById("trade-new-title")?.focus();
+    } catch (failure) { showError(failure); } finally { setBusy(undefined); }
+  };
   const find = async (event: FormEvent) => {
     event.preventDefault();
     setBusy("lookup"); setError(undefined); setNotice(undefined); setRecipient(undefined);
@@ -117,8 +148,8 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
     try {
       const expiresAt = draft.deadline ? Math.floor(new Date(draft.deadline).getTime() / 1000) : null;
       if (expiresAt !== null && !Number.isSafeInteger(expiresAt)) return setError("invalid");
-      await api.createTrade({ id: draft.id, method: "card-swap", recipient: recipient!.handle!, offered: [draft.offered], requested: [draft.requested], expiresAt });
-      setDraft(newDraft("")); setRecipient(undefined); setNotice("sent"); setFolder("outgoing"); refreshOffers();
+      await api.createTrade({ id: draft.id, method: "card-swap", recipient: recipient!.handle ?? recipient!.id, offered: [draft.offered], requested: [draft.requested], expiresAt, ...(counter ? { counterOf: counter.id } : {}) });
+      setCounter(undefined); setDraft(newDraft("")); setRecipient(undefined); setNotice("sent"); setFolder("outgoing"); refreshOffers();
     } catch (failure) { showError(failure); } finally { setBusy(undefined); }
   };
   const act = async (id: string, action: "accept" | "decline" | "cancel") => {
@@ -142,17 +173,20 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
   return (
     <section className="mx-auto flex max-w-4xl flex-col gap-6">
       <h1 className={pageTitle}>{t.title}</h1>
+      <TradeActivity revision={revision} onView={(key) => { setFolder(key); refreshOffers(); requestAnimationFrame(() => document.getElementById("trade-offers")?.scrollIntoView({ block: "start" })); }} />
+      <TradeMatchesPanel disabled={!!busy} onChoose={(match) => { void startDraft(match.handle, match.receive, match.give); }} />
       {error && <p role="alert" className="text-sm text-red-300">{t.errors[error] ?? t.errors.failed}</p>}
       {notice && <p role="status" className="text-sm text-emerald-300">{t[notice]}</p>}
       <section className="noir-glass flex flex-col gap-5 rounded-2xl p-4 sm:p-6" aria-labelledby="trade-new-title">
-        <h2 id="trade-new-title" className="font-display text-lg text-dl-text">{t.new}</h2>
+        <h2 id="trade-new-title" tabIndex={-1} className="rounded-md font-display text-lg text-dl-text focus-visible:outline-2 focus-visible:outline-zinc-100">{counter ? t.counterTitle : t.new}</h2>
+        {counter && <><p className="text-sm text-zinc-300">{t.counterHint}</p><button type="button" disabled={!!busy} className={`${pill(false)} self-start disabled:opacity-50`} onClick={() => { setCounter(undefined); setDraft(newDraft("")); setRecipient(undefined); }}>{t.counterCancel}</button></>}
         <form onSubmit={find} className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-0 flex-1 flex-col gap-2 text-sm text-zinc-300">
             {t.handle}
-            <input className={`${field} w-full`} value={draft.handle} disabled={!!busy} maxLength={65} required autoCapitalize="none" autoComplete="off" spellCheck={false}
+            <input className={`${field} w-full disabled:opacity-50`} value={draft.handle} disabled={!!busy || !!counter} maxLength={65} required autoCapitalize="none" autoComplete="off" spellCheck={false}
               onChange={(event) => { updateDraft({ handle: event.target.value, requested: "", offered: "" }); setRecipient(undefined); }} />
           </label>
-          <button type="submit" disabled={!!busy} className={primaryBtn}>{busy === "lookup" ? t.searching : t.find}</button>
+          {!counter && <button type="submit" disabled={!!busy} className={primaryBtn}>{busy === "lookup" ? t.searching : t.find}</button>}
         </form>
         {recipient && (
           <form onSubmit={send} className="flex flex-col gap-5">
@@ -175,16 +209,16 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
                   {t.deadline}
                   <input type="datetime-local" value={draft.deadline} disabled={!!busy} onChange={(event) => updateDraft({ deadline: event.target.value })} className={`${field} w-full min-w-0`} aria-describedby="trade-deadline-hint" />
                 </label>
-                <p id="trade-deadline-hint" className="text-xs text-zinc-400">{t.defaultDeadline}</p>
+                <p id="trade-deadline-hint" className="text-xs text-zinc-400">{counter ? `${t.counterDeadline} ${date.format(counter.expiresAt * 1000)}` : t.defaultDeadline}</p>
                 <p className="text-sm text-zinc-300">{t.conditions}</p>
-                <button type="submit" disabled={!!busy || preview.length !== 2} className={`${primaryBtn} self-start`}>{busy === "create" ? t.sending : t.send}</button>
+                <button type="submit" disabled={!!busy || preview.length !== 2} className={`${primaryBtn} self-start`}>{busy === "create" ? t.sending : counter ? t.counterSend : t.send}</button>
               </>
             ) : <p className="text-sm text-zinc-400">{t.noCards}</p>}
           </form>
         )}
       </section>
 
-      <div role="group" aria-label={t.title} className="flex flex-wrap gap-2">
+      <div id="trade-offers" role="group" aria-label={t.title} className="flex scroll-mt-24 flex-wrap gap-2">
         {(["incoming", "outgoing", "history"] as const).map((key) => <button key={key} type="button" disabled={!!busy} aria-pressed={folder === key} onClick={() => { setFolder(key); refreshOffers(); }} className={`${pill(folder === key)} disabled:cursor-wait disabled:opacity-50`}>{t[key]}</button>)}
         <button type="button" disabled={!!busy} onClick={refreshOffers} className={`${pill(false)} disabled:cursor-wait disabled:opacity-50`}>{t.refresh}</button>
       </div>
@@ -198,15 +232,18 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
           <article key={offer.id} className="noir-glass flex flex-col gap-5 rounded-2xl p-4 sm:p-6">
             <header className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 font-bold wrap-anywhere text-dl-text">{other.name}{other.handle && ` · @${other.handle}`}</p>
-              <p className="text-xs font-bold text-zinc-300">{t.statuses[offer.status]}</p>
+              <p className="text-xs font-bold text-zinc-300">{offer.replacedBy ? t.replaced : t.statuses[offer.status]}</p>
             </header>
+            {offer.counterOf && <p className="text-sm font-bold text-dl-text">{t.counterTitle}</p>}
             <TradeCards items={offer.items} ownSide={sender ? "offered" : "requested"} onOpenCard={onOpenCard} />
             <p className="text-xs text-zinc-400">{t.created} <time dateTime={new Date(offer.createdAt * 1000).toISOString()}>{date.format(offer.createdAt * 1000)}</time></p>
             <p className="text-sm text-zinc-300">{t.expires} <time dateTime={new Date(offer.expiresAt * 1000).toISOString()}>{date.format(offer.expiresAt * 1000)}</time></p>
             {offer.status === "pending" && <>
+              <p className="text-sm font-bold text-dl-text">{sender ? t.awaitingOther : t.awaitingYou}</p>
               {!sender && <p className="text-sm text-zinc-300">{t.conditions}</p>}
               <div className="flex flex-wrap gap-2">
                 {!sender && <button type="button" disabled={!!busy} onClick={() => act(offer.id, "accept")} className={primaryBtn}>{busy === offer.id ? t.working : t.accept}</button>}
+                {!sender && <button type="button" disabled={!!busy} className={`${pill(false)} disabled:opacity-50`} onClick={() => { void startDraft(offer.sender.handle ?? offer.sender.id, offer.items.find((item) => item.side === "offered")?.playerId ?? "", offer.items.find((item) => item.side === "requested")?.playerId ?? "", offer); }}>{t.counter}</button>}
                 <button type="button" disabled={!!busy} onClick={() => act(offer.id, sender ? "cancel" : "decline")} className={`${pill(false)} disabled:cursor-wait disabled:opacity-50`}>{sender ? t.cancel : t.decline}</button>
               </div>
             </>}

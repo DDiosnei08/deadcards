@@ -13,6 +13,7 @@ import { strings, useLocale, useT } from "../lib/i18n";
 import { MAX_FAVORITES, PROFILE_ART_PATH, PROFILE_CARD_PATH, PROFILE_NAME_MAX, profilePlayer, profileUrl, summarizeCollection, type ProfileCard, type ProfileCardState, type PublicProfile } from "../lib/profile";
 import { FRAME_PRESETS, getCardTier } from "../lib/rarity";
 import { useMyCards } from "../lib/myCards";
+import { ProfileTradeLists } from "../components/TradeLists";
 import type { Player } from "../lib/types";
 import { easeOut, field, pill, primaryBtn } from "../lib/ui";
 import { cascade, useSettled } from "../lib/motion";
@@ -104,7 +105,7 @@ function issueOf(error: unknown): Issue {
 }
 
 /** `onArtist`: avisa se o perfil aberto é de artista, para o fundo do site ficar em grafite. */
-export function Profile({ userId, onOpenCard, onRedeem, onArtist, onTrade }: { userId: string; onOpenCard: (id: string) => void; onRedeem: () => void; onArtist: (artist: boolean) => void; onTrade: (handle: string) => void }) {
+export function Profile({ userId, onOpenCard, onRedeem, onArtist, onTrade }: { userId: string; onOpenCard: (id: string, ownerHandle?: string) => void; onRedeem: () => void; onArtist: (artist: boolean) => void; onTrade: (handle: string, requested?: string, offered?: string) => void }) {
   const t = useT(S);
   const { me, settings, heroArt } = useData();
   const [profile, setProfile] = useState<PublicProfile>();
@@ -234,8 +235,9 @@ export function Profile({ userId, onOpenCard, onRedeem, onArtist, onTrade }: { u
 
       {me?.admin && <ArtistAdminPanel userId={profile.id} onChanged={() => setVersion((v) => v + 1)} />}
       {profile.artist && <Achievements ids={profile.cards} profileCard={!!profile.card} favorites={profile.favorites.length} collapsible seenKey={owner ? `achievements-seen:${profile.id}` : undefined} />}
-      <ProfileFavorites ids={profile.cards} profileFavorites={profile.favorites} owner={owner} onOpenCard={onOpenCard} />
-      <ProfileCards ids={profile.cards} profileFavorites={profile.favorites} owner={owner} onOpenCard={onOpenCard} onRedeem={onRedeem} />
+      <ProfileFavorites ids={profile.cards} profileFavorites={profile.favorites} owner={owner} onOpenCard={(id) => onOpenCard(id, !owner ? profile.handle ?? undefined : undefined)} />
+      <ProfileTradeLists userId={profile.id} handle={profile.handle} owner={owner} onTrade={onTrade} onOpenCard={(id) => onOpenCard(id, !owner && profile.cards.includes(id) ? profile.handle ?? undefined : undefined)} />
+      <ProfileCards ids={profile.cards} profileFavorites={profile.favorites} owner={owner} onOpenCard={(id) => onOpenCard(id, !owner ? profile.handle ?? undefined : undefined)} onRedeem={onRedeem} />
     </section>
   );
 }

@@ -255,18 +255,23 @@ function Shell() {
   const [focusTeam, setFocusTeam] = useState(start.team);
   const [team, setTeam] = useState(start.team);
   const [spotlight, setSpotlight] = useState<string | null>(start.card ?? null);
+  const [spotlightOwner, setSpotlightOwner] = useState<string>();
   // aba de dentro do Lab e o elenco de um link compartilhado (some quando a pessoa mexe no elenco)
   const [lab, setLab] = useState(start.lab);
   const [squad, setSquad] = useState(start.squad);
   const [editId, setEditId] = useState<string | null>(null);
   const [tradeRecipient, setTradeRecipient] = useState("");
+  const [tradeRequested, setTradeRequested] = useState("");
+  const [tradeOffered, setTradeOffered] = useState("");
+  const [tradeLaunch, setTradeLaunch] = useState(0);
   const { me, teams } = useData();
   const t = useT(S);
   const go = (id: Tab) => { setFocusTeam(undefined); setTeam(undefined); setLab(undefined); setSquad(undefined); setTab(id); };
   const openTeam = (id: string) => { const key = teamKey(teams, id); setFocusTeam(key); setTeam(key); setTab("teams"); };
   const editCard = (id: string) => { setSpotlight(null); setEditId(id); setTab("editor"); };
   const openProfile = (id: string) => { setProfileId(id); setTab("profile"); };
-  const openTrades = (handle = "") => { setTradeRecipient(handle); setTab("trades"); };
+  const openTrades = (handle = "", requested = "", offered = "") => { setSpotlight(null); setTradeRecipient(handle); setTradeRequested(requested); setTradeOffered(offered); setTradeLaunch((value) => value + 1); setTab("trades"); };
+  const openCard = (id: string, ownerHandle?: string) => { setSpotlightOwner(ownerHandle); setSpotlight(id); };
   useEffect(() => { window.scrollTo(0, 0); }, [tab, profileId]);
   const [linkResult, setLinkResult] = useState<LinkResult>();
   useEffect(() => {
@@ -289,6 +294,7 @@ function Shell() {
       setProfileId(r.profile);
       setTeam(r.team);
       setFocusTeam(r.team);
+      setSpotlightOwner(undefined);
       setSpotlight(r.card ?? null);
       setLab(r.lab);
       setSquad(r.squad);
@@ -344,14 +350,14 @@ function Shell() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.25, ease: easeOut }}
           >
-            {tab === "home" && <Home onOpenTeam={openTeam} onOpenCard={setSpotlight} onNavigate={go} />}
-            {tab === "teams" && <Teams focusTeamId={focusTeam && teamByKey(teams, focusTeam)?.id} teamId={team && teamByKey(teams, team)?.id} onOpenCard={setSpotlight} onPick={(id) => setTeam(teamKey(teams, id))} />}
-            {tab === "tierlist" && <TierList onOpenCard={setSpotlight} onOpenTeam={openTeam} />}
-            {tab === "collection" && <Collection onOpenCard={setSpotlight} />}
-            {tab === "redeem" && <Redeem onOpenCard={setSpotlight} />}
-            {tab === "compare" && <Lab sub={lab ?? "dream"} squad={squad} onSub={(s) => { setSquad(undefined); setLab(s === "compare" ? "compare" : undefined); }} onSquadEdit={() => setSquad(undefined)} onOpenCard={setSpotlight} />}
-            {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={setSpotlight} onRedeem={() => setTab("redeem")} onArtist={setArtistProfile} onTrade={openTrades} />}
-            {tab === "trades" && <Trades key={`${me?.id}:${tradeRecipient}`} recipientHandle={tradeRecipient} onOpenCard={setSpotlight} />}
+            {tab === "home" && <Home onOpenTeam={openTeam} onOpenCard={openCard} onNavigate={go} />}
+            {tab === "teams" && <Teams focusTeamId={focusTeam && teamByKey(teams, focusTeam)?.id} teamId={team && teamByKey(teams, team)?.id} onOpenCard={openCard} onPick={(id) => setTeam(teamKey(teams, id))} />}
+            {tab === "tierlist" && <TierList onOpenCard={openCard} onOpenTeam={openTeam} />}
+            {tab === "collection" && <Collection onOpenCard={openCard} />}
+            {tab === "redeem" && <Redeem onOpenCard={openCard} />}
+            {tab === "compare" && <Lab sub={lab ?? "dream"} squad={squad} onSub={(s) => { setSquad(undefined); setLab(s === "compare" ? "compare" : undefined); }} onSquadEdit={() => setSquad(undefined)} onOpenCard={openCard} />}
+            {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={openCard} onRedeem={() => setTab("redeem")} onArtist={setArtistProfile} onTrade={openTrades} />}
+            {tab === "trades" && <Trades key={`${me?.id}:${tradeRecipient}:${tradeRequested}:${tradeOffered}:${tradeLaunch}`} recipientHandle={tradeRecipient} requestedId={tradeRequested} offeredId={tradeOffered} onOpenCard={openCard} />}
             {tab === "settings" && me && <Settings link={linkResult} />}
             {tab === "art" && me && <ArtSubmit />}
             {tab === "editor" && me?.admin && <Editor editId={editId} onEditId={setEditId} />}
@@ -407,7 +413,7 @@ function Shell() {
       </nav>
 
       <AnimatePresence>
-        {spotlight && <Spotlight key="spotlight" playerId={spotlight} onClose={() => setSpotlight(null)} onSwitch={setSpotlight} onEdit={me?.admin ? editCard : undefined} onOpenProfile={(key) => { setSpotlight(null); openProfile(key); }} />}
+        {spotlight && <Spotlight key="spotlight" playerId={spotlight} onClose={() => setSpotlight(null)} onSwitch={openCard} onTrade={spotlightOwner ? (id) => openTrades(spotlightOwner, id) : undefined} onEdit={me?.admin ? editCard : undefined} onOpenProfile={(key) => { setSpotlight(null); openProfile(key); }} />}
       </AnimatePresence>
     </>
   );
