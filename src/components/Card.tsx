@@ -1,5 +1,5 @@
 import { motion, type MotionStyle, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
-import { useRef, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
 import { setFlightOrigin } from "../lib/motion";
 import type { Player } from "../lib/types";
 import { getPlayerOvr, hexToRgba, teamOf, useLabel } from "../lib/cards";
@@ -15,6 +15,16 @@ const S = strings({
   en: { view: "View Card", viewOf: (name: string) => `View ${name}'s card`, signature: "Signature" },
   es: { view: "Ver Carta", viewOf: (name: string) => `Ver la carta de ${name}`, signature: "Firma" },
 });
+
+// um observador só para todas as cartas: fora da tela, as animações delas param (data-off no CSS)
+let offscreen: IntersectionObserver | undefined;
+const watchOffscreen = (el: Element) => {
+  offscreen ??= new IntersectionObserver((entries) => {
+    for (const e of entries) e.target.toggleAttribute("data-off", !e.isIntersecting);
+  }, { rootMargin: "200px" });
+  offscreen.observe(el);
+  return () => offscreen?.unobserve(el);
+};
 
 const STAT_ORDER = ["MIR", "MOV", "MAC", "POL", "SUP", "CON"] as const;
 
@@ -42,6 +52,7 @@ export function Card({ player, variant = "team", onOpen, signature }: { player: 
   const gx = useTransform(rx, (v) => `${((v + 0.5) * 100).toFixed(1)}%`);
   const gy = useTransform(ry, (v) => `${((v + 0.5) * 100).toFixed(1)}%`);
   const root = useRef<HTMLDivElement>(null);
+  useEffect(() => (root.current ? watchOffscreen(root.current) : undefined), []);
   // só com mouse de verdade: no toque a carta não inclina nem brilha
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     if (still || e.pointerType !== "mouse") return;

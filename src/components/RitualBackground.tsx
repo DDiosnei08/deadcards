@@ -12,7 +12,8 @@ const BASE = "#ffefd7";
  */
 /** `artist`: no perfil de artista, o ritual fica em grafite, sem a cor da aba. */
 export function RitualBackground({ color = BASE, artist = false }: { color?: string; artist?: boolean }) {
-  const reduce = useReducedMotion();
+  // no celular o vídeo decodificando sem parar pesa: fica o pôster parado
+  const reduce = useReducedMotion() || matchMedia("(pointer: coarse)").matches;
   const [grain] = useState(grainTile);
 
   return (
@@ -32,7 +33,7 @@ export function RitualBackground({ color = BASE, artist = false }: { color?: str
       <div className={`ritual-tint-artist absolute inset-0 mix-blend-color transition-opacity duration-700 motion-reduce:transition-none ${artist ? "opacity-100" : "opacity-0"}`} />
       {/* véu escuro: o ritual fica de fundo, sem competir com o texto. No perfil de artista o ritual aparece 30% mais (35% → 45%) */}
       <div className={`absolute inset-0 transition-colors duration-700 motion-reduce:transition-none ${artist ? "bg-zinc-950/55" : "bg-zinc-950/65"}`} />
-      <div className="ritual-grain" style={{ backgroundImage: `url(${grain})` }} />
+      <div className={`ritual-grain${reduce ? " ritual-grain-still" : ""}`} style={{ backgroundImage: `url(${grain})` }} />
       <div className="absolute inset-0 bg-[radial-gradient(120%_90%_at_50%_40%,transparent_45%,rgb(0_0_0/0.7)_100%)]" />
     </div>
   );
