@@ -1,13 +1,13 @@
 import { motion } from "motion/react";
 import { useState, type CSSProperties } from "react";
 import { useData } from "../lib/data";
-import { getPlayerOvr, getPlayerTrend, isMainCard, isRosterCard, REGIONS, regionClass, teamOf, teamOvr, teamTrend, tierKeyForOvr, useLabel } from "../lib/cards";
+import { getPlayerOvr, isMainCard, isRosterCard, REGIONS, regionClass, teamOf, teamOvr, tierKeyForOvr, useLabel } from "../lib/cards";
 import { strings, useT } from "../lib/i18n";
 import { getCardTier, rarityStyleVars } from "../lib/rarity";
 import { RegionBackdrop } from "../components/RegionBackdrop";
 import { TeamLogo3D } from "../components/TeamLogo3D";
-import { Icon } from "../components/Icon";
-import { field, pageTitle, pill } from "../lib/ui";
+import { easeOut, field, pageTitle, pill } from "../lib/ui";
+import { useSettled } from "../lib/motion";
 
 const S = strings({
   pt: {
@@ -35,6 +35,8 @@ export function TierList({ onOpenCard, onOpenTeam }: { onOpenCard: (id: string) 
   const [mode, setMode] = useState<"players" | "teams">("players");
   const [region, setRegion] = useState("ALL");
   const [q, setQ] = useState("");
+  // na primeira vez o ranking sobe faixa por faixa (SS, S, A...); depois os filtros respondem na hora
+  const settled = useSettled(1200);
   const query = q.trim().toLowerCase();
 
   const rankedPlayers = players
@@ -48,13 +50,13 @@ export function TierList({ onOpenCard, onOpenTeam }: { onOpenCard: (id: string) 
     .sort((a, b) => b.ovr - a.ovr || b.p.stats.MIR - a.p.stats.MIR);
 
   const rankedTeams = teams
-    .map((t) => ({ t, ...teamOvr(players, t.id), delta: teamTrend(players, t.id) }))
+    .map((t) => ({ t, ...teamOvr(players, t.id) }))
     .filter(({ t }) => (region === "ALL" || t.region === region) && (!query || `${t.name} ${t.tag} ${t.region} ${label(t.region)}`.toLowerCase().includes(query)))
     .sort((a, b) => b.exact - a.exact || a.t.name.localeCompare(b.t.name));
 
   return (
     <section className="space-y-5">
-      <div className="noir-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:p-7 lg:flex-row lg:items-center">
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <h1 className={pageTitle}>Tier List</h1>
           <p className="mt-1.5 text-xs text-zinc-400">{mode === "players" ? tr.rankedPlayers(rankedPlayers.length) : tr.rankedTeams(rankedTeams.length)}</p>
@@ -66,18 +68,20 @@ export function TierList({ onOpenCard, onOpenTeam }: { onOpenCard: (id: string) 
             <option value="ALL">{tr.allRegions}</option>
             {REGIONS.map((r) => <option key={r} value={r}>{label(r)}</option>)}
           </select>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr.placeholder} aria-label={tr.search} className={`${field} w-40`} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr.placeholder} aria-label={tr.search} className={`${field} w-full sm:w-40`} />
         </div>
       </div>
 
-      <div className="tierlist-board overflow-hidden rounded-xl">
-        {cfg.map((tier) => {
+      <div className="tierlist-board">
+        {cfg.map((tier, row) => {
+          const rowDelay = settled ? 0 : row * 0.07;
           const pItems = mode === "players" ? rankedPlayers.filter((x) => tierKeyForOvr(x.ovr, cfg) === tier.key) : [];
           const tItems = mode === "teams" ? rankedTeams.filter((x) => (x.count ? tierKeyForOvr(x.rounded, cfg) : cfg[cfg.length - 1].key) === tier.key) : [];
           const empty = mode === "players" ? !pItems.length : !tItems.length;
           return (
-            <div key={tier.key} className="tierlist-row">
-              <div className="tierlist-label-cell px-2 py-3" style={{ backgroundColor: tier.bg, color: tier.text }}>
+            <motion.div key={tier.key} className="tierlist-row" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35, ease: easeOut, delay: rowDelay }}>
+              {/* a cor da faixa é dado (vem da configuração): fica no texto e numa barra fina, sobre fundo escuro, para não competir com as cartas */}
+              <div className="tierlist-label-cell px-2 py-3" style={{ backgroundColor: `color-mix(in oklch, ${tier.bg} 12%, #09090b)`, color: tier.bg, boxShadow: `inset 3px 0 0 ${tier.bg}` }}>
                 <span className="text-2xl leading-none font-semibold tracking-wide sm:text-[26px]">{tier.key}</span>
                 <span className="mt-1 text-xs font-bold tracking-wider tabular-nums opacity-75">{tier.min}–{tier.max}</span>
               </div>
@@ -85,7 +89,6 @@ export function TierList({ onOpenCard, onOpenTeam }: { onOpenCard: (id: string) 
                 {empty && <span className="px-2 text-xs text-zinc-500">{tr.nobody(tier.min, tier.max)}</span>}
                 {pItems.map(({ p, team, ovr }, i) => {
                   const art = heroArt(p.hero);
-                  const delta = getPlayerTrend(p);
                   return (
                     <motion.button
                       key={p.id}
@@ -93,7 +96,7 @@ export function TierList({ onOpenCard, onOpenTeam }: { onOpenCard: (id: string) 
                       onClick={() => onOpenCard(p.id)}
                       initial={{ opacity: 0, scale: 0.9 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: Math.min(i, 10) * 0.02 }}
+                      transition={{ delay: rowDelay + Math.min(i, 10) * 0.02 }}
                       whileHover={{ y: -3 }}
                       className="rk-tier-item relative h-[112px] w-[92px] cursor-pointer overflow-hidden rounded-lg text-left"
                       style={rarityStyleVars(getCardTier(p, cfg)) as CSSProperties}
@@ -102,12 +105,11 @@ export function TierList({ onOpenCard, onOpenTeam }: { onOpenCard: (id: string) 
                       {art && <img src={art.url} alt="" className="absolute inset-0 size-full object-cover" style={{ objectPosition: `${art.x}% ${art.y}%` }} />}
                       <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/20 to-transparent" />
                       <span className="card-txt-shadow absolute top-1 left-1.5 text-lg font-black text-white tabular-nums">{ovr}</span>
-                      {delta !== 0 && <span className={`absolute top-1.5 right-1.5 flex items-center text-[11px] font-extrabold tabular-nums ${delta > 0 ? "text-emerald-300" : "text-red-300"}`}><Icon name={delta > 0 ? "arrow-up" : "arrow-down"} className="size-3" />{Math.abs(delta)}</span>}
                       <span className="card-txt-shadow absolute inset-x-1.5 bottom-1.5 line-clamp-2 text-[11px]/tight font-extrabold tracking-wider text-white uppercase">{p.name}</span>
                     </motion.button>
                   );
                 })}
-                {tItems.map(({ t, rounded, count, delta }) => (
+                {tItems.map(({ t, rounded, count }) => (
                   <button
                     key={t.id}
                     type="button"
@@ -123,15 +125,13 @@ export function TierList({ onOpenCard, onOpenTeam }: { onOpenCard: (id: string) 
                       <div className="flex items-center gap-1.5">
                         <TeamLogo3D team={t} className="size-5" radius={4} />
                         <span className="truncate text-sm font-extrabold tracking-wider text-white uppercase">{t.name}</span>
-                        {delta > 0 && <span className="flex items-center text-[11px] font-extrabold text-emerald-300 tabular-nums"><Icon name="arrow-up" className="size-3" />{delta}</span>}
-                        {delta < 0 && <span className="flex items-center text-[11px] font-extrabold text-red-300 tabular-nums"><Icon name="arrow-down" className="size-3" />{-delta}</span>}
                       </div>
                       <div className="mt-1 text-xs text-zinc-400">{label(t.region)} · {tr.count(count)}</div>
                     </div>
                   </button>
                 ))}
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </div>

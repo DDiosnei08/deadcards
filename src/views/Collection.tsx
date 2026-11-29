@@ -8,6 +8,7 @@ import { easeOut, field, pageTitle, pill, primaryBtn } from "../lib/ui";
 import { useMyCards } from "../lib/myCards";
 import { SignInOptions } from "./Login";
 import { Icon } from "../components/Icon";
+import { cascade, useSettled } from "../lib/motion";
 
 type Mode = "mine" | "all";
 type HeroMode = "signature" | "every";
@@ -23,8 +24,8 @@ const S = strings({
     signature: "Só herói de assinatura",
     every: "Todos os heróis",
     mine: "Minha coleção",
-    all: "Ver todas as cartas",
-    signIn: "Entre para ver sua coleção. Ou só veja todas as cartas.",
+    all: "Ver todas as cartas", allTitle: "Todas as cartas",
+    signIn: "Entre para guardar as cartas que você resgata nas lives e montar a sua coleção.",
     empty: "Você ainda não tem cartas. Resgate um código na aba Resgatar ou veja todas as cartas.",
     noMatch: "Nenhuma carta com esses filtros.",
     loading: "Carregando sua coleção…",
@@ -50,8 +51,8 @@ const S = strings({
     signature: "Signature hero only",
     every: "All heroes",
     mine: "My collection",
-    all: "See all cards",
-    signIn: "Sign in to see your collection. Or just browse all cards.",
+    all: "See all cards", allTitle: "All cards",
+    signIn: "Sign in to keep the cards you redeem on stream and build your collection.",
     empty: "You don't have any cards yet. Redeem a code in the Redeem tab or browse all cards.",
     noMatch: "No cards match these filters.",
     loading: "Loading your collection…",
@@ -77,8 +78,8 @@ const S = strings({
     signature: "Solo héroe de firma",
     every: "Todos los héroes",
     mine: "Mi colección",
-    all: "Ver todas las cartas",
-    signIn: "Inicia sesión para ver tu colección. O solo mira todas las cartas.",
+    all: "Ver todas las cartas", allTitle: "Todas las cartas",
+    signIn: "Inicia sesión para guardar las cartas que canjeas en los directos y armar tu colección.",
     empty: "Todavía no tienes cartas. Canjea un código en la pestaña Canjear o mira todas las cartas.",
     noMatch: "Ninguna carta con esos filtros.",
     loading: "Cargando tu colección…",
@@ -103,7 +104,8 @@ export function Collection({ onOpenCard }: { onOpenCard: (id: string) => void })
   const label = useLabel();
   const { teams, players, me } = useData();
   const [mode, setMode] = useState<Mode>("mine");
-  const [heroMode, setHeroMode] = useState<HeroMode>("signature");
+  const settled = useSettled();
+  const [heroMode, setHeroMode] = useState<HeroMode>("every");
   // ids das cartas que a pessoa tem; null enquanto carrega
   const { owned } = useMyCards();
   const [q, setQ] = useState("");
@@ -135,27 +137,27 @@ export function Collection({ onOpenCard }: { onOpenCard: (id: string) => void })
 
   return (
     <section className="space-y-5">
-      <div className="noir-glass space-y-4 rounded-2xl p-5 sm:p-7">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className={pageTitle}>{mine ? t.mine : t.all}</h1>
+            <h1 className={pageTitle}>{mine ? t.mine : t.allTitle}</h1>
             <p className="mt-1.5 text-xs text-zinc-400">
               {me && owned
                 ? <>{t.progress(signatures.filter((p) => owned.has(p.id)).length, signatures.length)}{alts.length > 0 && <> · {t.progressAlt(alts.filter((p) => owned.has(p.id)).length, alts.length)}</>}</>
                 : (me || !mine) && t.count(list.length)}
             </p>
           </div>
-          {/* ver todas as cartas: à direita, aceso quando ligado; desligado volta para a sua coleção */}
+          {/* ver todas as cartas: à direita, marcado quando ligado; desligado volta para a sua coleção */}
           <button type="button" aria-pressed={!mine} onClick={() => { setMode(mine ? "all" : "mine"); setLimit(PAGE); }}
-            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-extrabold tracking-widest uppercase transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:scale-95 motion-reduce:transition-none ${
-              mine ? "bg-zinc-800/80 text-zinc-200 hover:bg-zinc-700 hover:text-white" : "bg-amber-300 text-zinc-950 shadow-[0_0_22px_rgb(252_211_77/0.45)] hover:bg-amber-200"}`}>
+            className={pill(!mine)}>
             <Icon name="cards" className="size-4" />
             {t.all}
           </button>
         </div>
-        {alts.length > 0 && (
+        {alts.length > 0 && (me || !mine) && (
           <div role="group" aria-label={t.heroMode} className="flex flex-wrap gap-2">
-            {(["signature", "every"] as const).map((m) => (
+            {/* "todos os heróis" primeiro, à esquerda */}
+            {(["every", "signature"] as const).map((m) => (
               <button key={m} type="button" aria-pressed={heroMode === m} onClick={() => { setHeroMode(m); setLimit(PAGE); }} className={pill(heroMode === m)}>
                 {t[m]}
               </button>
@@ -166,6 +168,11 @@ export function Collection({ onOpenCard }: { onOpenCard: (id: string) => void })
           <div className="flex max-w-sm flex-col gap-3">
             <p className="text-sm text-zinc-300">{t.signIn}</p>
             <SignInOptions />
+            {/* sem login, ver todas as cartas fica junto das opções de entrar */}
+            <button type="button" onClick={() => { setMode("all"); setLimit(PAGE); }} className={`${pill(false)} self-start`}>
+              <Icon name="cards" className="size-4" />
+              {t.all}
+            </button>
           </div>
         )}
         {(me || !mine) && (
@@ -205,8 +212,9 @@ export function Collection({ onOpenCard }: { onOpenCard: (id: string) => void })
       {(me || !mine) && (
       <motion.div layout className="flex flex-wrap justify-center gap-6 sm:justify-start">
         <AnimatePresence mode="popLayout">
-          {list.slice(0, limit).map((p) => (
-            <motion.div key={p.id} layout initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }} transition={{ duration: 0.2, ease: easeOut }}>
+          {list.slice(0, limit).map((p, i) => (
+            <motion.div key={p.id} layout initial={{ opacity: 0, scale: 0.92, y: settled ? 0 : 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.92 }}
+              transition={{ duration: settled ? 0.2 : 0.35, ease: easeOut, delay: settled ? 0 : cascade(i) }}>
               {/* em "todas", a carta que você não tem fica em preto e branco; no destaque ela aparece normal */}
               <div className={me && !mine && !has(p.id) ? "opacity-80 grayscale transition hover:opacity-100" : undefined}>
                 <Card player={p} variant="medium" signature={every && isMainCard(p) && withAlts.has(p.id)} onOpen={() => onOpenCard(p.id)} />

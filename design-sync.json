@@ -2,11 +2,18 @@
   "source": "src/index.css (@theme), src/styles/cards.css (:root, .team-region-*), src/lib/rarity.ts (RARITY_TIERS)",
   "tool": "html: public/design/, servido em /design/ (tokens.css, foundations.html, card.html, buttons.html, surfaces.html)",
   "naming": "Nomes de propriedade CSS como no código; valores só em TS viram --rarity-<key>-<c|hi|lo>; acentos de região viram --team-accent-<regiao>",
-  "synced": "2026-11-17",
+  "synced": "2026-11-27",
   "tokens": {
     "--font-display": "'VALVE Pulp', 'VALVE Oracle', ui-sans-serif, system-ui, sans-serif",
+    "--font-typewriter": "'Courier Prime', 'Courier New', Courier, monospace (rótulo de dossiê no perfil)",
     "--color-dl-text": "#ffefd7",
+    "--color-area": "#ffefd7 (por aba: teams eternus, tierlist ascendant, collection oracle, compare archon, redeem arcanist; src/lib/areas.ts)",
     "--color-dl-black": "#10130d",
+    "--color-graphite": "#8a8a8a",
+    "--color-br-green": "#00b84a (br-frame: dia em que o Brasil joga no calendário)",
+    "--color-br-yellow": "#ffd400",
+    "--color-amber-hand": "#ff9a3c (lado Âmbar do Comparar)",
+    "--color-sapphire": "#5b9bff (lado Safira do Comparar)",
     "--color-dl-bevel-from": "#373d45",
     "--color-dl-bevel-to": "#4d5860",
     "--color-dl-bevel-hover-from": "#4c5561",
@@ -29,8 +36,8 @@
     "--team-accent-europa": "rgba(250, 204, 21, 0.60)",
     "--team-accent-na": "rgba(147, 197, 253, 0.60)",
     "--team-accent-brasil": "rgba(52, 211, 153, 0.55)",
-    "--team-accent-americasul": "rgba(56, 189, 248, 0.60)",
-    "--team-accent-asia": "rgba(251, 191, 36, 0.55)",
+    "--team-accent-americasul": "rgba(52, 211, 153, 0.60)",
+    "--team-accent-asia": "rgba(248, 113, 113, 0.60)",
     "--team-accent-semtime": "rgba(161, 161, 170, 0.50)"
   },
   "components": {
@@ -43,15 +50,20 @@
     "Card (FRAME_PRESETS)": "in code only",
     "Spotlight": "in code only",
     "CardExportButton": "in code only",
-    "TrendBadge": "in code only",
     "TeamLogo": "in code only",
     "TeamLogo3D": "in code only",
     "team-ovr-chip": "in code only",
     "RegionBackdrop": "in code only",
+    "BootScreen (também no index.html)": "in code only",
     "HoldButton": "in code only",
     "Range": "in code only",
     "Account": "in code only",
     "Icon": "in code only",
-    "brand-badge": "in code only"
+    "brand-badge": "in code only",
+    "Motion (CountUp, FillBar, Reveal)": "in code only",
+    "Skeleton (CardSkeleton, ProfileSkeleton)": "in code only",
+    "Rail (useRail, RailArrows, arrowBtn)": "in code only",
+    "TournamentLogo": "in code only",
+    "Calendar (Home)": "in code only"
   }
 }

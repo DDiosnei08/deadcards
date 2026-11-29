@@ -1,7 +1,6 @@
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { DataProvider, useData } from "./lib/data";
-import { hexToRgba } from "./lib/cards";
 import { Home } from "./views/Home";
 import { Teams } from "./views/Teams";
 import { TierList } from "./views/TierList";
@@ -13,15 +12,18 @@ import { Account } from "./components/Account";
 import { finishLink, type LinkResult } from "./lib/authClient";
 import { Editor } from "./views/Editor";
 import { Legal } from "./views/Legal";
-import { Compare } from "./views/Compare";
+import { Lab } from "./views/Lab";
 import { LANGS, LANG_LABEL, LangProvider, type Lang, strings, useLang, useT } from "./lib/i18n";
 import { Feedback } from "./views/Feedback";
+import { areaStyle, areaTier, type AreaKey } from "./lib/areas";
+import { RitualBackground } from "./components/RitualBackground";
 import { Icon } from "./components/Icon";
 import { Profile } from "./views/Profile";
 import { easeOut } from "./lib/ui";
 import { Settings } from "./views/Settings";
-import { profileUrl } from "./lib/profile";
 import { Trades } from "./views/Trades";
+import { ArtSubmit } from "./views/ArtSubmit";
+import { parseRoute, routePath, teamByKey, teamKey } from "./lib/route";
 
 const REPO = "https://github.com/hagizao/deadcards";
 
@@ -33,13 +35,18 @@ function GitHubIcon() {
   );
 }
 
-type Tab = "home" | "teams" | "tierlist" | "collection" | "redeem" | "compare" | "editor" | "privacy" | "terms" | "feedback" | "profile" | "settings" | "trades";
+type Tab = "home" | "teams" | "tierlist" | "collection" | "redeem" | "compare" | "editor" | "privacy" | "terms" | "feedback" | "profile" | "art" | "settings" | "trades";
+// ordem da navegação: a tela nova entra pelo lado de quem está à frente ou atrás no menu
+const TAB_ORDER: Tab[] = ["home", "teams", "tierlist", "collection", "redeem", "compare", "profile", "trades", "art", "settings", "editor", "feedback", "privacy", "terms"];
 const TABS = ["teams", "tierlist", "collection", "redeem", "compare"] as const;
+// aba -> área de cor (o perfil mostra a coleção da pessoa)
+const TAB_AREA: Partial<Record<Tab, AreaKey>> = { teams: "teams", tierlist: "tierlist", collection: "collection", redeem: "redeem", compare: "compare", profile: "collection" };
+
 const NAV_ICON = { teams: "shield", tierlist: "bars", collection: "cards", redeem: "ticket", compare: "versus" } as const;
 
 const S = strings({
   pt: {
-    tabs: { teams: "Times", tierlist: "Tier List", collection: "Coleção", redeem: "Resgatar", compare: "Comparar" },
+    tabs: { teams: "Times", tierlist: "Tier List", collection: "Coleção", redeem: "Resgatar", compare: "Lab" },
     mainNav: "Navegação principal",
     projectLinks: "Links do projeto",
     language: "Idioma",
@@ -58,7 +65,7 @@ const S = strings({
     rmClose: "Fechar aviso",
   },
   en: {
-    tabs: { teams: "Teams", tierlist: "Tier List", collection: "Collection", redeem: "Redeem", compare: "Compare" },
+    tabs: { teams: "Teams", tierlist: "Tier List", collection: "Collection", redeem: "Redeem", compare: "Lab" },
     mainNav: "Main navigation",
     projectLinks: "Project links",
     language: "Language",
@@ -77,7 +84,7 @@ const S = strings({
     rmClose: "Dismiss notice",
   },
   es: {
-    tabs: { teams: "Equipos", tierlist: "Tier List", collection: "Colección", redeem: "Canjear", compare: "Comparar" },
+    tabs: { teams: "Equipos", tierlist: "Tier List", collection: "Colección", redeem: "Canjear", compare: "Lab" },
     mainNav: "Navegación principal",
     projectLinks: "Enlaces del proyecto",
     language: "Idioma",
@@ -173,7 +180,7 @@ function LangMenu() {
         aria-label={t.language}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-black/50 bg-linear-to-b from-dl-bevel-from to-dl-bevel-to px-3 text-xs font-bold tracking-widest text-white uppercase text-shadow-xs hover:from-dl-bevel-hover-from hover:to-dl-bevel-hover-to focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 sm:min-h-10 sm:text-sm"
+        className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-base font-bold tracking-widest text-zinc-200 uppercase transition-colors hover:bg-zinc-100/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 sm:min-h-10 sm:text-lg"
       >
         <Flag lang={lang} />
         <span className="hidden sm:inline">{lang}</span>
@@ -227,44 +234,36 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <LangProvider>
         <DataProvider>
-          {location.pathname === "/login" ? <><Background /><Login /></> : <Shell />}
+          {location.pathname === "/login" ? <><RitualBackground /><Login /></> : <Shell />}
         </DataProvider>
       </LangProvider>
     </MotionConfig>
   );
 }
 
-function Background() {
-  const { settings } = useData();
-  const bg = settings.bg;
-  if (!bg) return null;
-  return (
-    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-      {bg.imageUrl && (
-        <div
-          className="absolute -inset-6 bg-center bg-no-repeat"
-          style={{ backgroundImage: `url("${bg.imageUrl}")`, backgroundSize: bg.size || "cover", opacity: bg.imageOpacity / 100, filter: `blur(${bg.blur}px)` }}
-        />
-      )}
-      <div className="absolute inset-0" style={{ background: hexToRgba(bg.color, bg.overlayOpacity / 100) }} />
-      <div className="absolute inset-0" style={{ background: "radial-gradient(circle at 50% 15%, rgba(255,255,255,0.03) 0%, rgba(9,9,11,0.72) 100%)" }} />
-    </div>
-  );
-}
-
-const sharedProfile = () => /^\/u\/((?:@|%40)?[A-Za-z0-9._-]{1,64})$/.exec(location.pathname)?.[1].replace("%40", "@");
-
 function Shell() {
-  const [profileId, setProfileId] = useState(sharedProfile);
-  const [tab, setTab] = useState<Tab>(() => profileId ? "profile" : location.pathname === "/privacy" ? "privacy" : location.pathname === "/terms" ? "terms" : "home");
-  const [focusTeam, setFocusTeam] = useState<string>();
-  const [spotlight, setSpotlight] = useState<string | null>(null);
+  // o endereço de entrada decide a tela: aba, perfil, time ou carta aberta (links compartilhados)
+  const [start] = useState(() => parseRoute(location.pathname));
+  const [profileId, setProfileId] = useState(start.profile);
+  const [artistProfile, setArtistProfile] = useState(false);
+  const [tab, setTab] = useState<Tab>(start.tab);
+  // direção da troca de aba, derivada durante a renderização (padrão do React para "valor anterior")
+  const [shown, setShown] = useState({ tab, dir: 0 });
+  if (shown.tab !== tab) setShown({ tab, dir: Math.sign(TAB_ORDER.indexOf(tab) - TAB_ORDER.indexOf(shown.tab)) });
+  // focusTeam rola até o time (vindo de outra tela); team é o time escolhido, que vai para o endereço.
+  // os dois guardam a chave do link (a sigla, ou o id quando a sigla se repete)
+  const [focusTeam, setFocusTeam] = useState(start.team);
+  const [team, setTeam] = useState(start.team);
+  const [spotlight, setSpotlight] = useState<string | null>(start.card ?? null);
+  // aba de dentro do Lab e o elenco de um link compartilhado (some quando a pessoa mexe no elenco)
+  const [lab, setLab] = useState(start.lab);
+  const [squad, setSquad] = useState(start.squad);
   const [editId, setEditId] = useState<string | null>(null);
   const [tradeRecipient, setTradeRecipient] = useState("");
-  const { me } = useData();
+  const { me, teams } = useData();
   const t = useT(S);
-  const go = (id: Tab) => { setFocusTeam(undefined); setTab(id); };
-  const openTeam = (id: string) => { setFocusTeam(id); setTab("teams"); };
+  const go = (id: Tab) => { setFocusTeam(undefined); setTeam(undefined); setLab(undefined); setSquad(undefined); setTab(id); };
+  const openTeam = (id: string) => { const key = teamKey(teams, id); setFocusTeam(key); setTeam(key); setTab("teams"); };
   const editCard = (id: string) => { setSpotlight(null); setEditId(id); setTab("editor"); };
   const openProfile = (id: string) => { setProfileId(id); setTab("profile"); };
   const openTrades = (handle = "") => { setTradeRecipient(handle); setTab("trades"); };
@@ -274,21 +273,45 @@ function Shell() {
     if (new URLSearchParams(location.search).get("link") !== "finish") return;
     void finishLink().then((result) => { if (result) { setLinkResult(result); setTab("settings"); } });
   }, []);
+  // cada tela vira uma entrada no histórico: o voltar do navegador volta para a tela anterior (e fecha a carta aberta)
+  const first = useRef(true);
   useEffect(() => {
-    const path = tab === "profile" && profileId ? profileUrl(profileId) : tab === "privacy" || tab === "terms" ? `/${tab}` : "/";
-    if (location.pathname !== path) history.replaceState(null, "", path);
-  }, [tab, profileId]);
+    const path = routePath({ tab, profile: profileId, team, card: spotlight ?? undefined, lab, squad });
+    if (location.pathname !== path) history[first.current ? "replaceState" : "pushState"](null, "", path);
+    // o título da prévia (carta, time, perfil) vale só para quem chegou pelo link; navegando, volta ao do site
+    if (!first.current) document.title = "Cardslock";
+    first.current = false;
+  }, [tab, profileId, team, spotlight, lab, squad]);
+  useEffect(() => {
+    const back = () => {
+      const r = parseRoute(location.pathname);
+      setTab(r.tab);
+      setProfileId(r.profile);
+      setTeam(r.team);
+      setFocusTeam(r.team);
+      setSpotlight(r.card ?? null);
+      setLab(r.lab);
+      setSquad(r.squad);
+    };
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
 
   return (
     <>
-      <Background />
-      <header className="noir-glass sticky top-0 z-40 border-b border-zinc-200/15">
+      {/* luz do fundo: a Home pega o azul de Times e Times fica no bege do site; as outras abas, a cor da área */}
+      <RitualBackground color={tab === "home" ? areaTier("teams").c : tab === "teams" ? undefined : TAB_AREA[tab] && areaTier(TAB_AREA[tab]).c} artist={tab === "profile" && artistProfile} />
+      {/* cabeçalho sem caixa: no topo é transparente; rolando, uma sombra escura desce atrás dele para o menu seguir legível */}
+      <header className="sticky top-0 z-40">
+        <ScrollShade />
+        {/* uma faixa fina, que some nas pontas, marca onde o cabeçalho acaba */}
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-zinc-200/35 to-transparent" />
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:h-20 sm:px-6 lg:px-8">
-          <button type="button" onClick={() => setTab("home")} className="brand-badge flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-2.5 text-left sm:gap-3 sm:px-6 sm:py-3">
-            <span className="size-2.5 rounded-full bg-zinc-100 shadow-[0_0_12px_rgba(255,255,255,0.9)]" />
-            <span className="font-display text-base font-extrabold tracking-[0.18em] text-zinc-100 uppercase sm:text-xl">Cardslock</span>
+          <button type="button" onClick={() => setTab("home")} className="brand-badge group flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-md text-left active:scale-[0.98]">
+            <span aria-hidden="true" className="size-3 rotate-45 rounded-[3px] bg-dl-text shadow-[0_0_14px_rgba(255,239,215,0.8)] transition-transform duration-200 group-hover:rotate-135 motion-reduce:transition-none sm:size-3.5" />
+            <span className="font-display text-xl font-black tracking-[0.2em] text-white uppercase title-depth sm:text-[2rem]">Cards<span className="text-dl-text">lock</span></span>
           </button>
-          <nav className="hidden flex-1 items-center justify-center gap-1 lg:flex" aria-label={t.mainNav}>
+          <nav className="hidden flex-1 items-center justify-center gap-1 xl:flex" aria-label={t.mainNav}>
             {TABS.map((id) => (
               <button
                 key={id}
@@ -296,44 +319,49 @@ function Shell() {
                 data-nav={id}
                 onClick={() => go(id)}
                 aria-current={tab === id ? "page" : undefined}
-                className={`relative flex min-h-10 cursor-pointer items-center rounded-lg px-3 text-sm font-bold tracking-widest whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 xl:px-4 ${tab === id ? "text-dl-black" : "text-zinc-300 hover:bg-zinc-100/10 hover:text-white"}`}
+                className={`relative flex min-h-10 cursor-pointer items-center rounded-lg px-3 text-xl font-bold tracking-widest whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 xl:px-4 ${tab === id ? "text-dl-black" : "text-zinc-300 hover:bg-zinc-100/10 hover:text-white"}`}
               >
                 {tab === id && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-lg bg-dl-text shadow-[0_0_18px_rgba(255,239,215,0.35)]" transition={{ type: "spring", stiffness: 380, damping: 30 }} />}
                 <span className="relative">{t.tabs[id]}</span>
               </button>
             ))}
           </nav>
-          <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-2 xl:ml-0">
             <LangMenu />
-            <Account onProfile={() => { if (me) openProfile(me.handle ?? me.id); }} onSettings={() => setTab("settings")} onEditor={() => setTab("editor")} onTrades={() => openTrades()} />
+            <Account onProfile={() => { if (me) openProfile(me.handle ?? me.id); }} onArt={() => setTab("art")} onSettings={() => setTab("settings")} onEditor={() => setTab("editor")} onTrades={() => openTrades()} />
           </div>
         </div>
       </header>
 
       <ReducedMotionNotice />
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      {/* clip no eixo x na largura da janela (não na do conteúdo): a tela que entra deslizando de lado não cria rolagem
+          horizontal no celular, e brilhos e névoas que passam da coluna somem no fade deles em vez de num corte reto */}
+      <div className="overflow-x-clip">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8" style={areaStyle(TAB_AREA[tab])}>
         <motion.div
             key={tab}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.15, ease: easeOut }}
+            initial={{ opacity: 0, x: shown.dir * 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.25, ease: easeOut }}
           >
             {tab === "home" && <Home onOpenTeam={openTeam} onOpenCard={setSpotlight} onNavigate={go} />}
-            {tab === "teams" && <Teams focusTeamId={focusTeam} onOpenCard={setSpotlight} />}
+            {tab === "teams" && <Teams focusTeamId={focusTeam && teamByKey(teams, focusTeam)?.id} teamId={team && teamByKey(teams, team)?.id} onOpenCard={setSpotlight} onPick={(id) => setTeam(teamKey(teams, id))} />}
             {tab === "tierlist" && <TierList onOpenCard={setSpotlight} onOpenTeam={openTeam} />}
             {tab === "collection" && <Collection onOpenCard={setSpotlight} />}
             {tab === "redeem" && <Redeem onOpenCard={setSpotlight} />}
-            {tab === "compare" && <Compare onOpenCard={setSpotlight} />}
-            {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={setSpotlight} onRedeem={() => setTab("redeem")} onTrade={openTrades} />}
+            {tab === "compare" && <Lab sub={lab ?? "dream"} squad={squad} onSub={(s) => { setSquad(undefined); setLab(s === "compare" ? "compare" : undefined); }} onSquadEdit={() => setSquad(undefined)} onOpenCard={setSpotlight} />}
+            {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={setSpotlight} onRedeem={() => setTab("redeem")} onArtist={setArtistProfile} onTrade={openTrades} />}
             {tab === "trades" && <Trades key={`${me?.id}:${tradeRecipient}`} recipientHandle={tradeRecipient} onOpenCard={setSpotlight} />}
             {tab === "settings" && me && <Settings link={linkResult} />}
+            {tab === "art" && me && <ArtSubmit />}
             {tab === "editor" && me?.admin && <Editor editId={editId} onEditId={setEditId} />}
             {(tab === "privacy" || tab === "terms") && <Legal page={tab} />}
             {tab === "feedback" && <Feedback />}
           </motion.div>
       </main>
+      </div>
 
-      <footer className="mt-6 border-t border-zinc-200/10 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <footer className="mt-6 border-t border-zinc-200/10 pb-[calc(4rem+env(safe-area-inset-bottom))] xl:pb-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-zinc-400 sm:px-6 lg:px-8">
           <a href={REPO} target="_blank" rel="noreferrer" className="flex items-center gap-2 font-bold tracking-wider text-zinc-300 uppercase hover:text-white">
             <GitHubIcon /> {t.github}
@@ -359,7 +387,7 @@ function Shell() {
         </div>
       </footer>
 
-      <nav className="noir-glass-strong fixed inset-x-0 bottom-0 z-40 flex border-t border-zinc-200/15 pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label={t.mainNav}>
+      <nav className="noir-glass-strong fixed inset-x-0 bottom-0 z-40 flex border-t border-zinc-200/15 pb-[env(safe-area-inset-bottom)] xl:hidden" aria-label={t.mainNav}>
         {TABS.map((id) => (
           <button
             key={id}
@@ -379,7 +407,7 @@ function Shell() {
       </nav>
 
       <AnimatePresence>
-        {spotlight && <Spotlight key="spotlight" playerId={spotlight} onClose={() => setSpotlight(null)} onSwitch={setSpotlight} onEdit={me?.admin ? editCard : undefined} />}
+        {spotlight && <Spotlight key="spotlight" playerId={spotlight} onClose={() => setSpotlight(null)} onSwitch={setSpotlight} onEdit={me?.admin ? editCard : undefined} onOpenProfile={(key) => { setSpotlight(null); openProfile(key); }} />}
       </AnimatePresence>
     </>
   );
@@ -399,4 +427,16 @@ function ReducedMotionNotice() {
       </div>
     </div>
   );
+}
+
+/** Fundo do cabeçalho só depois de rolar: um degradê escuro, sem caixa nem borda, para o menu continuar legível. */
+function ScrollShade() {
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    const on = () => setDown(window.scrollY > 8);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-[170%] bg-linear-to-b from-dl-black from-55% to-transparent transition-opacity duration-200 ${down ? "opacity-100" : "opacity-0"}`} />;
 }

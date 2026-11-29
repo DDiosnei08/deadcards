@@ -1,24 +1,22 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Card } from "../components/Card";
-import { STAT_KEYS, getPlayerOvr, isAltHero, isMainCard, isRetired, teamOf, useLabel } from "../lib/cards";
+import { useEffect, useRef, useState } from "react";
+import { Picker, ScaledCard } from "../components/CardPicker";
+import { STAT_KEYS, getPlayerOvr, teamOf, useLabel } from "../lib/cards";
 import { useData } from "../lib/data";
 import { strings, useT } from "../lib/i18n";
 import { getCardTier } from "../lib/rarity";
-import type { Player, Stats } from "../lib/types";
-import { field, pageTitle, pill } from "../lib/ui";
+import type { Stats } from "../lib/types";
+import { pill } from "../lib/ui";
 
 const S = strings({
   pt: {
-    title: "Comparar cartas",
     subtitle: "Escolha duas cartas e veja a diferença de OVR e de cada atributo.",
     player: (n: number) => `Jogador ${n}`,
-    search: "Buscar nome, herói ou time…",
-    select: "Selecione uma carta",
-    none: "Nenhum jogador encontrado.",
+    sides: ["Âmbar", "Safira"],
     empty: "Escolha uma carta para comparar",
-    main: "Principal",
-    otherHero: "Herói jogado",
-    special: "Versão especial",
+    pick: "Escolher carta",
+    change: "Trocar carta",
+    picking: (side: string) => `Escolhendo a carta ${side}`,
+    done: "Pronto",
     swap: "Trocar lados",
     attributes: "Atributos em confronto",
     attribute: "Atributo",
@@ -26,16 +24,14 @@ const S = strings({
     radar: (a: string, b: string) => `Radar de atributos: ${a} e ${b}`,
   },
   en: {
-    title: "Compare cards",
     subtitle: "Pick two cards and see the difference in OVR and each attribute.",
     player: (n: number) => `Player ${n}`,
-    search: "Search name, hero or team…",
-    select: "Select a card",
-    none: "No player found.",
+    sides: ["Amber", "Sapphire"],
     empty: "Pick a card to compare",
-    main: "Main",
-    otherHero: "Other hero",
-    special: "Special version",
+    pick: "Pick a card",
+    change: "Change card",
+    picking: (side: string) => `Picking the ${side} card`,
+    done: "Done",
     swap: "Swap sides",
     attributes: "Head to head",
     attribute: "Attribute",
@@ -43,16 +39,14 @@ const S = strings({
     radar: (a: string, b: string) => `Attribute radar: ${a} and ${b}`,
   },
   es: {
-    title: "Comparar cartas",
     subtitle: "Elige dos cartas y mira la diferencia de OVR y de cada atributo.",
     player: (n: number) => `Jugador ${n}`,
-    search: "Buscar nombre, héroe o equipo…",
-    select: "Selecciona una carta",
-    none: "No se encontró ningún jugador.",
+    sides: ["Ámbar", "Zafiro"],
     empty: "Elige una carta para comparar",
-    main: "Principal",
-    otherHero: "Héroe jugado",
-    special: "Versión especial",
+    pick: "Elegir carta",
+    change: "Cambiar carta",
+    picking: (side: string) => `Eligiendo la carta ${side}`,
+    done: "Listo",
     swap: "Cambiar lados",
     attributes: "Atributos frente a frente",
     attribute: "Atributo",
@@ -61,9 +55,14 @@ const S = strings({
   },
 });
 
+// os dois lados do confronto têm as cores dos dois times do jogo: Âmbar à esquerda, Safira à direita
 const SERIES = [
-  { shape: "fill-cyan-300/15 stroke-cyan-300", text: "text-cyan-300", mark: "━" },
-  { shape: "fill-amber-400/15 stroke-amber-400", text: "text-amber-400", mark: "┄" },
+  { shape: "fill-amber-hand/15 stroke-amber-hand", text: "text-amber-hand", mark: "━" },
+  { shape: "fill-sapphire/15 stroke-sapphire", text: "text-sapphire", mark: "┄" },
+] as const;
+const SIDES = [
+  { label: "deco-fan text-amber-hand", glow: "side-glow [--side:var(--color-amber-hand)]" },
+  { label: "deco-flame text-sapphire", glow: "side-glow [--side:var(--color-sapphire)]" },
 ] as const;
 
 export function Compare({ onOpenCard }: { onOpenCard: (id: string) => void }) {
@@ -73,18 +72,38 @@ export function Compare({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const [ids, setIds] = useState(["", ""]);
   const selected = ids.map((id) => players.find((p) => p.id === id));
   const [left, right] = selected;
+  // o seletor abre na largura toda, acima das cartas (nas duas colunas ele ficava espremido)
+  const [picking, setPicking] = useState<number | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // só ao abrir: trocar de vaga com o painel aberto não mexe na rolagem
+  const open = picking !== null;
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }, [open]);
 
   return (
     <section className="space-y-6">
-      <div className="noir-glass rounded-2xl p-5 sm:p-7">
-        <h1 className={pageTitle}>{t.title}</h1>
-        <p className="mt-1.5 text-xs text-zinc-400">{t.subtitle}</p>
-      </div>
+      <p className="text-xs text-zinc-400">{t.subtitle}</p>
+
+      {picking !== null && (
+        <div ref={panel} className="flex scroll-mt-24 flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-2xl font-extrabold tracking-widest text-area uppercase title-depth">
+              {/* clicar no título recolhe a lista, como o Pronto */}
+              <button type="button" aria-expanded="true" onClick={() => setPicking(null)} className="flex cursor-pointer items-center gap-2 rounded-md text-left transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100 active:opacity-60">{t.picking(t.sides[picking])}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5 shrink-0"><path d="m6 15 6-6 6 6" /></svg></button>
+            </h2>
+            <button type="button" className={pill(true)} onClick={() => setPicking(null)}>{t.done}</button>
+          </div>
+          <Picker label={t.player(picking + 1)} value={ids[picking]} onChange={(id) => setIds(picking ? [ids[0], id] : [id, ids[1]])} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-8">
         {selected.map((p, i) => (
-          <div key={i} className="flex min-w-0 flex-col gap-4">
-            <Picker label={t.player(i + 1)} value={ids[i]} onChange={(id) => setIds(i ? [ids[0], id] : [id, ids[1]])} />
+          <div key={i} className={`${SIDES[i].glow} relative isolate flex min-w-0 flex-col gap-4`}>
+            <span className={`deco-title font-display text-lg font-extrabold tracking-[0.14em] uppercase title-depth sm:text-2xl ${SIDES[i].label}`}>{t.sides[i]}</span>
+            <button type="button" aria-pressed={picking === i} className={`${pill(picking === i)} self-start`} onClick={() => setPicking(i)}>{p ? t.change : t.pick}</button>
             {p ? (
               <>
                 <ScaledCard player={p} onOpen={() => onOpenCard(p.id)} />
@@ -95,7 +114,7 @@ export function Compare({ onOpenCard }: { onOpenCard: (id: string) => void }) {
                 </div>
               </>
             ) : (
-              <div className="flex aspect-295/430 items-center justify-center rounded-2xl bg-zinc-900/60 p-4 text-center text-xs text-zinc-400">{t.empty}</div>
+              <div className="flex aspect-295/430 items-center justify-center rounded-2xl border-2 border-dashed border-zinc-200/15 p-4 text-center text-xs text-zinc-400">{t.empty}</div>
             )}
           </div>
         ))}
@@ -106,7 +125,7 @@ export function Compare({ onOpenCard }: { onOpenCard: (id: string) => void }) {
       </div>
 
       {left && right && (
-        <div className="noir-glass grid gap-6 rounded-2xl p-5 sm:p-7 md:grid-cols-2">
+        <div className="grid gap-6 border-t border-zinc-200/15 pt-6 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
             <h2 className="text-sm font-extrabold tracking-widest text-zinc-100 uppercase">{t.attributes}</h2>
             <table className="w-full table-fixed text-center">
@@ -142,46 +161,6 @@ function Diff({ value, other }: { value: number; other: number }) {
     <td className={`p-2 text-base font-extrabold sm:text-lg ${color}`}>
       {value} <small className="text-xs">{value === other ? "=" : `${value > other ? "+" : "−"}${Math.abs(value - other)}`}</small>
     </td>
-  );
-}
-
-function Picker({ label, value, onChange }: { label: string; value: string; onChange: (id: string) => void }) {
-  const t = useT(S);
-  const { players, teams } = useData();
-  const [query, setQuery] = useState("");
-  const id = useId();
-  const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const matches = players.filter((p) => !isRetired(p) && normalize(`${p.name} ${p.hero} ${teamOf(teams, p).name}`).includes(normalize(query)));
-  const current = players.find((p) => p.id === value);
-  const options = current && !matches.includes(current) ? [current, ...matches] : matches;
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <label className="text-xs font-bold tracking-widest text-zinc-400 uppercase" htmlFor={id}>{label}</label>
-      <input id={id} type="search" className={`${field} w-full min-w-0`} placeholder={t.search} value={query} onChange={(e) => setQuery(e.target.value)} />
-      <select className={`${field} w-full min-w-0`} aria-label={`${label}: ${t.select}`} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{t.select}</option>
-        {options.map((p) => <option key={p.id} value={p.id}>{p.name} · {getPlayerOvr(p)} · {isMainCard(p) ? t.main : isAltHero(p) ? t.otherHero : p.specialText || t.special} · {p.hero} · {teamOf(teams, p).tag}</option>)}
-      </select>
-      {!matches.length && <p className="text-xs text-zinc-400" role="status">{t.none}</p>}
-    </div>
-  );
-}
-
-// Card tem tamanho fixo (295px); escala para caber duas lado a lado no celular.
-function ScaledCard({ player, onOpen }: { player: Player; onOpen: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(295);
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.min(295, entry.contentRect.width)));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div ref={ref} className="mx-auto w-full max-w-[295px]" style={{ height: width * 430 / 295 }}>
-      <div className="w-[295px] origin-top-left" style={{ transform: `scale(${width / 295})` }}><Card player={player} onOpen={onOpen} /></div>
-    </div>
   );
 }
 

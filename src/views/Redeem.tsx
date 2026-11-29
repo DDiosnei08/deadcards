@@ -14,7 +14,7 @@ const S = strings({
   pt: {
     title: "Resgatar código",
     subtitle: "Digite o código para ganhar uma carta ou um pack.",
-    signIn: "Entre para resgatar cartas e packs com um código.",
+    signIn: "Nas lives saem códigos que viram cartas e packs, de graça. Entre para resgatar o seu.",
     packs: "Seus packs",
     noPacks: "Nenhum pack fechado. Packs chegam por código.",
     open: "Abrir",
@@ -37,7 +37,7 @@ const S = strings({
   en: {
     title: "Redeem a code",
     subtitle: "Enter the code to get a card or a pack.",
-    signIn: "Sign in to redeem cards and packs with a code.",
+    signIn: "Codes that turn into cards and packs drop on stream, for free. Sign in to redeem yours.",
     packs: "Your packs",
     noPacks: "No closed packs. Packs come from codes.",
     open: "Open",
@@ -60,7 +60,7 @@ const S = strings({
   es: {
     title: "Canjear código",
     subtitle: "Escribe el código para ganar una carta o un pack.",
-    signIn: "Inicia sesión para canjear cartas y packs con un código.",
+    signIn: "En los directos salen códigos que se convierten en cartas y packs, gratis. Inicia sesión para canjear el tuyo.",
     packs: "Tus packs",
     noPacks: "Ningún pack cerrado. Los packs llegan por código.",
     open: "Abrir",
@@ -95,7 +95,7 @@ export function Redeem({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const closeOpening = useCallback(() => { setOpening(null); loadPacks(); }, [loadPacks]);
   return (
     <section className="flex flex-col gap-6">
-      <div className="noir-glass flex flex-col gap-4 rounded-2xl p-5 sm:p-7">
+      <div className="flex flex-col gap-4">
         <div>
           <h1 className={pageTitle}>{t.title}</h1>
           <p className="mt-1.5 text-xs text-zinc-400">{me ? t.subtitle : t.signIn}</p>
@@ -106,8 +106,8 @@ export function Redeem({ onOpenCard }: { onOpenCard: (id: string) => void }) {
       </div>
 
       {me && packs && (
-        <div className="noir-glass flex flex-col gap-4 rounded-2xl p-5 sm:p-7">
-          <h2 className="text-sm font-extrabold tracking-[0.2em] text-dl-text uppercase">{t.packs} {packs.length > 0 && <span className="text-zinc-400">({packs.length})</span>}</h2>
+        <div className="flex flex-col gap-4 border-t border-zinc-200/15 pt-6">
+          <h2 className="text-sm font-extrabold tracking-[0.2em] text-area uppercase title-depth">{t.packs} {packs.length > 0 && <span className="text-zinc-400">({packs.length})</span>}</h2>
           {packs.length === 0 ? <p className="text-xs text-zinc-400">{t.noPacks}</p> : (
             <ul className="flex flex-wrap justify-center gap-6 sm:justify-start">
               {packs.map((p, i) => (

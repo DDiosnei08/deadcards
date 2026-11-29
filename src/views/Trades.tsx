@@ -15,7 +15,7 @@ const S = strings({
     give: "Você entrega", receive: "Você recebe", choose: "Escolha uma carta", deadline: "Prazo combinado (opcional)",
     defaultDeadline: "Sem outra data, a proposta vence em 7 dias.", send: "Enviar proposta", sending: "Enviando…", sent: "Proposta enviada.",
     conditions: "Ao aceitar, as duas cartas mudam de dono. Até lá, a disponibilidade pode mudar.",
-    incoming: "Recebidas", outgoing: "Enviadas", history: "Histórico", loading: "Carregando propostas…", empty: "Nenhuma proposta aqui.",
+    incoming: "Recebidas", outgoing: "Enviadas", history: "Histórico", loading: "Carregando propostas…", loadingCards: "Carregando sua coleção…", empty: "Nenhuma proposta aqui.",
     accept: "Aceitar e trocar", decline: "Recusar", cancel: "Cancelar proposta", working: "Aguarde…", done: "Proposta atualizada.",
     expires: "Vence em", created: "Enviada em", retry: "Tentar novamente", refresh: "Atualizar", more: "Mostrar mais", login: "Entre para propor e receber trocas.",
     noCards: "Não há cartas disponíveis para esta troca. Cada pessoa precisa oferecer uma carta ativa que a outra ainda não tenha.",
@@ -27,7 +27,7 @@ const S = strings({
     give: "You give", receive: "You receive", choose: "Choose a card", deadline: "Agreed deadline (optional)",
     defaultDeadline: "Without another date, the offer expires in 7 days.", send: "Send offer", sending: "Sending…", sent: "Offer sent.",
     conditions: "Accepting transfers both cards. Availability may change until then.",
-    incoming: "Received", outgoing: "Sent", history: "History", loading: "Loading offers…", empty: "No offers here.",
+    incoming: "Received", outgoing: "Sent", history: "History", loading: "Loading offers…", loadingCards: "Loading your collection…", empty: "No offers here.",
     accept: "Accept and trade", decline: "Decline", cancel: "Cancel offer", working: "Please wait…", done: "Offer updated.",
     expires: "Expires", created: "Sent", retry: "Try again", refresh: "Refresh", more: "Show more", login: "Sign in to send and receive trade offers.",
     noCards: "No cards are available for this trade. Each person must offer an active card the other does not own.",
@@ -39,7 +39,7 @@ const S = strings({
     give: "Entregas", receive: "Recibes", choose: "Elige una carta", deadline: "Plazo acordado (opcional)",
     defaultDeadline: "Sin otra fecha, la propuesta vence en 7 días.", send: "Enviar propuesta", sending: "Enviando…", sent: "Propuesta enviada.",
     conditions: "Al aceptar, las dos cartas cambian de dueño. La disponibilidad puede cambiar hasta entonces.",
-    incoming: "Recibidas", outgoing: "Enviadas", history: "Historial", loading: "Cargando propuestas…", empty: "No hay propuestas aquí.",
+    incoming: "Recibidas", outgoing: "Enviadas", history: "Historial", loading: "Cargando propuestas…", loadingCards: "Cargando tu colección…", empty: "No hay propuestas aquí.",
     accept: "Aceptar e intercambiar", decline: "Rechazar", cancel: "Cancelar propuesta", working: "Espera…", done: "Propuesta actualizada.",
     expires: "Vence", created: "Enviada", retry: "Reintentar", refresh: "Actualizar", more: "Mostrar más", login: "Inicia sesión para proponer y recibir intercambios.",
     noCards: "No hay cartas disponibles para este intercambio. Cada persona debe ofrecer una carta activa que la otra todavía no tenga.",
@@ -156,8 +156,8 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
         </form>
         {recipient && (
           <form onSubmit={send} className="flex flex-col gap-5">
-            <p className="text-sm font-bold text-dl-text">{recipient.name} · @{recipient.handle}</p>
-            {give.length && receive.length ? (
+            <p className="text-sm font-bold wrap-anywhere text-dl-text">{recipient.name} · @{recipient.handle}</p>
+            {owned === null ? <p role="status" className="text-sm text-zinc-400">{t.loadingCards}</p> : give.length > 0 && receive.length > 0 ? (
               <>
                 <div className="flex flex-col gap-4 sm:flex-row">
                   {([{ key: "offered", label: t.give, cards: give }, { key: "requested", label: t.receive, cards: receive }] as const).map(({ key, label, cards }) => (
@@ -197,7 +197,7 @@ export function Trades({ recipientHandle = "", onOpenCard }: { recipientHandle?:
         return (
           <article key={offer.id} className="noir-glass flex flex-col gap-5 rounded-2xl p-4 sm:p-6">
             <header className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-bold text-dl-text">{other.name}{other.handle && ` · @${other.handle}`}</p>
+              <p className="min-w-0 font-bold wrap-anywhere text-dl-text">{other.name}{other.handle && ` · @${other.handle}`}</p>
               <p className="text-xs font-bold text-zinc-300">{t.statuses[offer.status]}</p>
             </header>
             <TradeCards items={offer.items} ownSide={sender ? "offered" : "requested"} onOpenCard={onOpenCard} />

@@ -22,10 +22,27 @@
     <p class="lede">Cores tiradas do <code>citadel_base_styles.css</code> do jogo: o offWhite dos títulos, o offBlack e o degradê do ButtonBevel.</p>
     <div class="swatches">
       <div class="sw"><i style="background:var(--color-dl-text)"></i><b>dl-text</b><code>#ffefd7</code></div>
-      <div class="sw"><i style="background:var(--color-dl-black)"></i><b>dl-black</b><code>#10130d</code></div>
+      <div class="sw"><i style="background:var(--color-dl-black)"></i><b>dl-black</b><code>#10130d</code></div><div class="sw"><i style="background:var(--color-graphite)"></i><b>graphite</b><code>#8a8a8a</code></div>
+      <div class="sw"><i style="background:var(--color-br-green)"></i><b>br-green</b><code>#00b84a</code></div>
+      <div class="sw"><i style="background:var(--color-br-yellow)"></i><b>br-yellow</b><code>#ffd400</code></div>
+      <div class="sw"><i style="background:var(--color-amber-hand)"></i><b>amber-hand</b><code>#ff9a3c</code></div>
+      <div class="sw"><i style="background:var(--color-sapphire)"></i><b>sapphire</b><code>#5b9bff</code></div>
       <div class="sw"><i style="background:linear-gradient(var(--color-dl-bevel-from),var(--color-dl-bevel-to))"></i><b>dl-bevel</b><code>#373d45 → #4d5860</code></div>
       <div class="sw"><i style="background:linear-gradient(var(--color-dl-bevel-hover-from),var(--color-dl-bevel-hover-to))"></i><b>dl-bevel-hover</b><code>#4c5561 → #6c7d88</code></div>
     </div>
+  </section>
+
+  <section>
+    <h2>Cor da área</h2>
+    <p class="lede">Cada aba tem a cor de uma raridade, no token <code>--color-area</code> (<code>text-area</code>, <code>bg-area</code>, <code>border-area</code>). Fora de uma área ele fica no <code>dl-text</code>. Só os títulos usam essa cor, com volume (<code>title-depth</code>); o resto fica no branco. O Explore da Home é a exceção: cada atalho leva a cor da sua área. Mapa em <code>src/lib/areas.ts</code>.</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:var(--rarity-eternus-c)"></i><b>Times · Eternus</b><code>#38e8ff</code></div>
+      <div class="sw"><i style="background:var(--rarity-ascendant-c)"></i><b>Tier List · Ascendant</b><code>#f5b82e</code></div>
+      <div class="sw"><i style="background:var(--rarity-oracle-c)"></i><b>Coleção · Oracle</b><code>#ff6a26</code></div>
+      <div class="sw"><i style="background:var(--rarity-archon-c)"></i><b>Comparar · Archon</b><code>#b26bff</code></div>
+      <div class="sw"><i style="background:var(--rarity-arcanist-c)"></i><b>Resgatar · Arcanist</b><code>#2dd47a</code></div>
+    </div>
+    <p class="lede">Sem caixas aparentes: áreas se separam por espaço e por uma linha fina (<code>border-zinc-200/15</code>), à esquerda em colunas e em cima em seções empilhadas.</p>
   </section>
 
   <section>
@@ -87,8 +104,15 @@
     <div class="row">
       <div class="cell" style="flex:1 1 320px">
         <span class="tag">VALVE Pulp · font-display · títulos</span>
-        <span style="font-family:var(--font-display);font-size:30px;letter-spacing:.11em;text-transform:uppercase;color:var(--color-dl-text)">Tier List dos Times</span>
-        <code>pageTitle: font-display text-2xl sm:text-3xl font-extrabold tracking-[0.11em] text-dl-text uppercase</code>
+        <span style="font-family:var(--font-display);font-size:48px;letter-spacing:.11em;text-transform:uppercase;color:var(--color-dl-text)">Tier List dos Times</span>
+        <code>pageTitle: font-display text-4xl sm:text-5xl font-extrabold tracking-[0.11em] text-area uppercase title-depth</code>
+        <code>sectionTitle: deco-title (losango e linha depois) + font-display text-xl sm:text-2xl; símbolo antes por seção: deco-clock, deco-eye, deco-star, deco-tower, deco-arch, deco-podium, deco-gem, deco-fan, deco-flame</code>
+        <code>homeTitle: o mesmo título na Home, com o texto em dl-text e a cor da área só no símbolo e na linha (--deco-c)</code>
+      </div>
+      <div class="cell" style="flex:1 1 320px">
+        <span class="tag">font-typewriter · rótulo de dossiê</span>
+        <span style="font-family:var(--font-typewriter);font-size:14px;letter-spacing:.2em;text-transform:uppercase">Ficha nº 1958</span>
+        <code>font-typewriter text-xs tracking-[0.2em] uppercase</code>
       </div>
       <div class="cell" style="flex:1 1 320px">
         <span class="tag">VALVE Oracle · base · todo o resto</span>
@@ -104,7 +128,14 @@
     <div class="row">
       <div class="cell"><span class="tag">Curva</span><code>--ease-out: cubic-bezier(0.23, 1, 0.32, 1)</code></div>
       <div class="cell"><span class="tag">Clique</span><code>button:active → scale(0.97), 160ms</code></div>
-      <div class="cell"><span class="tag">Carta</span><code>tilt por mola (stiffness 220, damping 18), ±9° / ±11°</code></div>
+      <div class="cell"><span class="tag">Carta</span><code>tilt por mola (stiffness 220, damping 18), ±9° / ±11°, só com mouse</code></div>
+      <div class="cell"><span class="tag">Brilho</span><code>.card-glare segue o mouse (--gx/--gy); .card-foil holográfico em raridade ≥ ascendant e especiais</code></div>
+      <div class="cell"><span class="tag">Voo</span><code>springFlight (stiffness 210, damping 25): carta da grade até o destaque; volta em 300ms</code></div>
+      <div class="cell"><span class="tag">Entrada</span><code>enter: 250ms --ease-out · springSoft (260 / 26)</code></div>
+      <div class="cell"><span class="tag">Cascata</span><code>cascade(i): 35ms por item, teto de 12; só na primeira vez (useSettled)</code></div>
+      <div class="cell"><span class="tag">Aba</span><code>desliza 24px na direção do menu, 250ms</code></div>
+      <div class="cell"><span class="tag">Carregando</span><code>.skeleton: brilho passando em 1,4s · CardSkeleton no recorte da carta</code></div>
+      <div class="cell"><span class="tag">Reduced motion</span><code>MotionConfig reducedMotion="user" + @media em todo keyframe</code></div>
     </div>
   </section>
 

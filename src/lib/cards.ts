@@ -48,13 +48,6 @@ export function getPlayerHistory(p: Player): HistoryPoint[] {
   return raw;
 }
 
-export function getPlayerTrend(p: Player): number {
-  const h = getPlayerHistory(p);
-  if (h.length < 2) return 0;
-  const last = h[h.length - 1];
-  return last.base ? 0 : last.ovr - h[h.length - 2].ovr;
-}
-
 export function isRosterCard(players: Player[], p: Player): boolean {
   // herói jogado é a mesma pessoa com outro herói: nunca entra no elenco nem na média do time
   if (p.inactive || isAltHero(p)) return false;
@@ -78,26 +71,6 @@ export function teamOvr(players: Player[], teamId: string) {
   return { exact, rounded: Math.round(exact), count: roster.length };
 }
 
-export function teamHistory(players: Player[], teamId: string) {
-  const roster = activeRoster(players, teamId);
-  if (!roster.length) return [];
-  const hists = roster.map(getPlayerHistory);
-  const dates = [...new Set(hists.flat().map((h) => h.date))].sort();
-  return dates.map((date) => {
-    const sum = hists.reduce((acc, h) => {
-      let v = h[0].ovr;
-      for (const pt of h) if (pt.date <= date) v = pt.ovr;
-      return acc + v;
-    }, 0);
-    return { date, ovr: Math.round(sum / roster.length) };
-  });
-}
-
-export function teamTrend(players: Player[], teamId: string): number {
-  const h = teamHistory(players, teamId);
-  return h.length < 2 ? 0 : h[h.length - 1].ovr - h[h.length - 2].ovr;
-}
-
 export function tierKeyForOvr(ovr: number, cfg: TierBand[]): string {
   const hit = cfg.find((t) => ovr >= t.min && ovr <= t.max);
   if (hit) return hit.key;
@@ -113,6 +86,11 @@ export function regionClass(region: string): string {
   if (n === "americasul" || n === "americadosul") return "team-region-americasul";
   if (n === "semtime") return "team-region-semtime";
   return "team-region-asia";
+}
+
+/** Só a cor da região (--team-accent), sem o fundo de caixa que a team-region-* traz. */
+export function regionAccentClass(region: string): string {
+  return regionClass(region).replace("team-region-", "accent-region-");
 }
 
 export function hexToRgba(hex: string, alpha = 1): string {

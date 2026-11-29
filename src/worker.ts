@@ -1,12 +1,18 @@
 /// <reference types="@cloudflare/workers-types" />
 import { createAuth, currentUser } from "./auth";
-import { favorite, profileCard, publicProfile } from "./profile";
+import { favorite, profileArt, profileCard, publicProfile } from "./profile";
+import { cardLikes } from "./likes";
+import { artists, artistsByCard } from "./artists";
+import { ARTISTS_PATH } from "./lib/artists";
 import { handleOf } from "./handles";
 import { accountLink } from "./link";
-import { PROFILE_CARD_PATH } from "./lib/profile";
-import { HOME_FEATURED_MAX, type ArtCredit } from "./lib/types";
-import { imgUrl, parse, playerFromRow } from "./rows";
+import { PROFILE_ART_PATH, PROFILE_CARD_PATH } from "./lib/profile";
+import { HOME_FEATURED_MAX, SCHEDULE_LABEL_MAX, TOURNAMENT_DESC_MAX, TOURNAMENT_NAME_MAX } from "./lib/types";
+import { artCredit, imgUrl, parse, playerFromRow } from "./rows";
 import { packTypes, packs } from "./packs";
+import { artSubmissions } from "./artSubmissions";
+import { isSharePath, sharePage } from "./share";
+import { ART_SUBMISSIONS_PATH } from "./lib/artSubmissions";
 import { trades } from "./trades";
 
 export interface Env {
@@ -24,7 +30,7 @@ export interface Env {
 }
 
 const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
-const UPLOAD_FOLDERS = ["players", "teams", "heroes", "bg", "home", "packs"];
+const UPLOAD_FOLDERS = ["players", "teams", "heroes", "home", "packs", "events"];
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const PLAYER_EXTRA = ["footer", "footerSize", "footerColor", "special", "specialText", "frame", "variantOf", "altHero", "inactive", "exclusive", "art"];
 const ID_RE = /^[\w-]{1,64}$/;
@@ -49,18 +55,25 @@ const ALLOWED_PATHS = ["/v1/assets/heroes", "/v1/analytics/hero-stats", "/v1/pat
 const UPSERT_CACHE =
   "INSERT INTO api_cache (cache_key, body, fetched_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET body = excluded.body, fetched_at = excluded.fetched_at";
 
-function artCredit(v: unknown): ArtCredit | null | undefined {
-  if (v === undefined || v === null) return undefined;
-  const c = v as { name?: unknown; url?: unknown };
-  const name = typeof c.name === "string" ? c.name.trim() : "";
-  if (!name || name.length > 60) return null;
-  if (c.url === undefined || c.url === "") return { name };
-  if (typeof c.url !== "string" || c.url.length > 300) return null;
+// calendário: datas entre 2024 e 2100 (segundos UTC); o site recebe do mês passado em diante
+const SCHEDULE_MIN = Date.UTC(2024, 0, 1) / 1000;
+const SCHEDULE_MAX = Date.UTC(2100, 0, 1) / 1000;
+const SCHEDULE_PAST_DAYS = 31;
+// logo de campeonato: enviada pelo Editor (R2, /img/...) ou arquivo do site em public/tournaments/
+const STATIC_LOGO = /^\/tournaments\/[\w-]{1,64}\.(png|webp|svg|jpg)$/;
+const tournamentLogo = (v: unknown) => keyOf(v) ?? (typeof v === "string" && STATIC_LOGO.test(v) ? v : null);
+
+/** Link http(s) de até 200 caracteres, normalizado; null se não servir. */
+/** Link opcional: vazio vira null; inválido também (quem chama recusa se veio algo). */
+const optUrl = (v: unknown) => (v === undefined || v === null || v === "" ? null : httpUrl(v));
+function httpUrl(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 200) return null;
   try {
-    const u = new URL(c.url);
-    return u.protocol === "https:" || u.protocol === "http:" ? { name, url: u.href } : null;
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
   } catch { return null; }
 }
+
 
 
 async function cachedFetch(env: Env, path: string): Promise<Response> {
@@ -94,27 +107,46 @@ async function syncFromDeadlockApi(env: Env): Promise<void> {
 }
 
 async function appData(env: Env): Promise<Response> {
-  const [teams, players, heroes, settings] = await env.DB.batch([
+  const [teams, players, heroes, settings, tournaments, schedule] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM teams ORDER BY rowid"),
     env.DB.prepare("SELECT * FROM players ORDER BY rowid"),
     env.DB.prepare("SELECT * FROM heroes"),
     env.DB.prepare("SELECT * FROM settings"),
+    env.DB.prepare("SELECT * FROM tournaments ORDER BY created_at, id"),
+    // calendário: do mês passado em diante (o resto do histórico não aparece no site)
+    env.DB.prepare("SELECT * FROM tournament_dates WHERE starts_at >= unixepoch() - ? ORDER BY starts_at, id").bind(SCHEDULE_PAST_DAYS * 86400),
   ]);
+  // sem a migration dos artistas aplicada, o site continua no ar: só o "Arte por" não leva ao perfil
+  const artistOf = await artistsByCard(env).catch(() => ({}));
   const s = Object.fromEntries((settings.results as { key: string; value_json: string }[]).map((r) => [r.key, parse<unknown>(r.value_json, null)]));
-  const bg = s.bg as Record<string, unknown> | null;
   return Response.json({
     teams: (teams.results as Record<string, string | null>[]).map((t) => {
       const tbg = parse<Record<string, unknown> | null>(t.bg_json, null);
       return { id: t.id, name: t.name, tag: t.tag, region: t.region, logo: imgUrl(t.logo_key), ...(tbg ? { bg: tbg } : {}) };
     }),
     players: (players.results as Record<string, string | number | null>[]).map(playerFromRow),
+    // carta → perfil do artista no site (só de quem está marcado como artista)
+    artists: artistOf,
+    tournaments: (tournaments.results as { id: string; name: string; description: string; logo_key: string | null; stream_url: string | null; watch_url: string | null }[])
+      .map((t) => ({
+        id: t.id, name: t.name, description: t.description,
+        ...(t.logo_key ? { logo: t.logo_key.startsWith("/") ? t.logo_key : imgUrl(t.logo_key) } : {}),
+        ...(t.stream_url ? { stream: t.stream_url } : {}),
+        ...(t.watch_url ? { watch: t.watch_url } : {}),
+      })),
+    schedule: (schedule.results as { id: string; tournament_id: string; starts_at: number; label: string; brazil: number; stream_url: string | null; watch_url: string | null }[])
+      .map((d) => ({
+        id: d.id, tournamentId: d.tournament_id, startsAt: d.starts_at, label: d.label, brazil: d.brazil === 1,
+        ...(d.stream_url ? { stream: d.stream_url } : {}),
+        ...(d.watch_url ? { watch: d.watch_url } : {}),
+      })),
     heroes: Object.fromEntries((heroes.results as { name: string; image_key: string; zoom: number; x: number; y: number }[])
       .map((h) => [h.name, { name: h.name, url: imgUrl(h.image_key), zoom: h.zoom, x: h.x, y: h.y }])),
     settings: {
       tierConfig: s.tierConfig ?? undefined,
-      bg: bg ? { ...bg, imageUrl: imgUrl((s.bgImageKey as string) ?? null) } : undefined,
       homeHero: imgUrl((s.homeHeroKey as string) ?? null),
       homeFeatured: (s.homeFeatured as string[] | null) ?? undefined,
+      homeGuide: (s.homeGuide as string | null) ?? undefined,
     },
   });
 }
@@ -222,6 +254,37 @@ async function write(env: Env, request: Request, kind: string, id: string): Prom
       await db.prepare("INSERT INTO heroes (name, image_key, zoom, x, y) VALUES (?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET image_key=excluded.image_key, zoom=excluded.zoom, x=excluded.x, y=excluded.y")
         .bind(id, key, num(b.zoom, 100), num(b.x, 50), num(b.y, 30)).run();
     }
+  } else if (kind === "tournaments") {
+    if (del) await db.batch([db.prepare("DELETE FROM tournament_dates WHERE tournament_id = ?").bind(id), db.prepare("DELETE FROM tournaments WHERE id = ?").bind(id)]);
+    else {
+      const name = typeof b.name === "string" ? b.name.trim() : "";
+      const description = typeof b.description === "string" ? b.description.trim() : "";
+      const stream = optUrl(b.stream), watch = optUrl(b.watch);
+      if (!name || name.length > TOURNAMENT_NAME_MAX) return bad(`nome do campeonato obrigatório, até ${TOURNAMENT_NAME_MAX} caracteres`);
+      if (description.length > TOURNAMENT_DESC_MAX) return bad(`descrição até ${TOURNAMENT_DESC_MAX} caracteres`);
+      if ((stream === null && b.stream) || (watch === null && b.watch)) return bad("link inválido: use http(s), até 200 caracteres");
+      await db.prepare(
+        "INSERT INTO tournaments (id, name, description, logo_key, stream_url, watch_url) VALUES (?,?,?,?,?,?) " +
+        "ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description, logo_key=excluded.logo_key, stream_url=excluded.stream_url, watch_url=excluded.watch_url",
+      ).bind(id, name, description, tournamentLogo(b.logo), stream, watch).run();
+    }
+  } else if (kind === "schedule") {
+    if (del) await db.prepare("DELETE FROM tournament_dates WHERE id = ?").bind(id).run();
+    else {
+      const label = typeof b.label === "string" ? b.label.trim() : "";
+      if (typeof b.tournamentId !== "string" || !ID_RE.test(b.tournamentId)) return bad("campeonato inválido");
+      if (typeof b.startsAt !== "number" || !Number.isInteger(b.startsAt) || b.startsAt < SCHEDULE_MIN || b.startsAt > SCHEDULE_MAX) return bad("data inválida");
+      if (label.length > SCHEDULE_LABEL_MAX) return bad(`rótulo até ${SCHEDULE_LABEL_MAX} caracteres`);
+      if (b.brazil !== undefined && typeof b.brazil !== "boolean") return bad("brazil deve ser verdadeiro ou falso");
+      const stream = optUrl(b.stream), watch = optUrl(b.watch);
+      if ((stream === null && b.stream) || (watch === null && b.watch)) return bad("link inválido: use http(s), até 200 caracteres");
+      if (!(await db.prepare("SELECT 1 FROM tournaments WHERE id = ?").bind(b.tournamentId).first())) return bad("campeonato não existe", 404);
+      await db.prepare(
+        "INSERT INTO tournament_dates (id, tournament_id, starts_at, label, brazil, stream_url, watch_url) VALUES (?,?,?,?,?,?,?) " +
+        "ON CONFLICT(id) DO UPDATE SET tournament_id=excluded.tournament_id, starts_at=excluded.starts_at, label=excluded.label, brazil=excluded.brazil, " +
+        "stream_url=excluded.stream_url, watch_url=excluded.watch_url",
+      ).bind(id, b.tournamentId, b.startsAt, label, b.brazil === true ? 1 : 0, stream, watch).run();
+    }
   } else if (kind === "settings" && !del) {
     const rows: Record<string, unknown> = {};
     if (b.tierConfig !== undefined) {
@@ -229,12 +292,16 @@ async function write(env: Env, request: Request, kind: string, id: string): Prom
       if (!Array.isArray(tc) || tc.length > 10 || !tc.every((x) => x && typeof x === "object" && typeof x.key === "string" && Number.isFinite(x.min))) return bad("faixas de raridade inválidas");
       rows.tierConfig = tc;
     }
-    if (b.bg !== undefined) { const bg = b.bg as Record<string, unknown> | null; rows.bg = bg ? { ...bg, imageUrl: "" } : null; rows.bgImageKey = keyOf(bg?.imageUrl); }
     if (b.homeHero !== undefined) rows.homeHeroKey = keyOf(b.homeHero);
     if (b.homeFeatured !== undefined) {
       const f = b.homeFeatured;
       if (!Array.isArray(f) || f.length > HOME_FEATURED_MAX || f.some((x) => typeof x !== "string" || !x || x.length > 64) || new Set(f).size !== f.length) return bad("destaques inválidos");
       rows.homeFeatured = f;
+    }
+    if (b.homeGuide !== undefined) {
+      const g = b.homeGuide;
+      if (g !== null && (typeof g !== "string" || !g || g.length > 64)) return bad("carta do guia inválida");
+      rows.homeGuide = g;
     }
     await db.batch(Object.entries(rows).map(([k, v]) => db.prepare("INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").bind(k, JSON.stringify(v))));
   } else return bad("rota inválida", 404);
@@ -365,6 +432,8 @@ Enviado pelo site por **${nick ? noPing(nick) : "anônimo"}**.`;
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    // links compartilhados: o site com a prévia (título e imagem) da carta, do time ou do perfil
+    if (request.method === "GET" && isSharePath(url.pathname)) return sharePage(env, request, url);
     if (url.pathname.startsWith("/api/auth/")) return createAuth(env, request).handler(request);
     // não depende do SameSite padrão do Better Auth; sem Origin nem Sec-Fetch-Site não é navegador, logo não é CSRF
     if (url.pathname.startsWith("/api/") && crossSite(request, url)) return bad("origem inválida", 403, "origin");
@@ -376,6 +445,7 @@ export default {
     }
     if (url.pathname.startsWith("/api/account/link/")) return accountLink(env, request, url.pathname.slice("/api/account/link/".length));
     if (url.pathname === PROFILE_CARD_PATH) return profileCard(env, request);
+    if (url.pathname === PROFILE_ART_PATH) return profileArt(env, request);
     if (url.pathname === "/api/trades" || url.pathname.startsWith("/api/trades/")) return trades(env, request, url.pathname.slice("/api/trades/".length));
     const fav = url.pathname.match(/^\/api\/favorites\/([^/]+)$/);
     if (fav) return favorite(env, request, decode(fav[1]) ?? "");
@@ -390,6 +460,8 @@ export default {
       if (!(await currentUser(env, request))?.admin) return bad("sem permissão", 403);
       return packTypes(env, request, url.pathname.slice("/api/pack-types/".length));
     }
+    if (url.pathname.startsWith(`${ARTISTS_PATH}/`)) return artists(env, request, url.pathname.slice(ARTISTS_PATH.length + 1));
+    if (url.pathname === ART_SUBMISSIONS_PATH || url.pathname.startsWith(`${ART_SUBMISSIONS_PATH}/`)) return artSubmissions(env, request, url.pathname.slice(ART_SUBMISSIONS_PATH.length + 1));
     if (url.pathname === "/api/feedback") return request.method === "POST" ? feedback(env, request) : bad("método não suportado", 405);
     if (url.pathname === "/api/redeem") return request.method === "POST" ? redeem(env, request) : bad("método não suportado", 405);
     if (url.pathname === "/api/collection") {
@@ -397,6 +469,34 @@ export default {
       if (!user) return Response.json([]);
       const rows = await env.DB.prepare("SELECT player_id FROM user_cards WHERE user_id = ?").bind(user.id).all<{ player_id: string }>();
       return Response.json(rows.results.map((r) => r.player_id));
+    }
+    // quantas contas têm uma carta: público, aparece no destaque das cartas especiais
+    const ownersOf = url.pathname.match(/^\/api\/cards\/([^/]+)\/owners$/);
+    if (ownersOf) {
+      if (request.method !== "GET") return bad("método não suportado", 405);
+      let id = "";
+      try { id = decodeURIComponent(ownersOf[1]); } catch { /* escape inválido: nenhuma carta tem esse id */ }
+      if (!ID_RE.test(id)) return bad("id inválido");
+      const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM user_cards WHERE player_id = ?").bind(id).first<number>("n");
+      return Response.json({ count: count ?? 0 }, { headers: { "cache-control": "public, max-age=60" } });
+    }
+    // curtidas das cartas especiais: o total é público; curtir exige login
+    const likesOf = url.pathname.match(/^\/api\/cards\/([^/]+)\/likes$/);
+    if (likesOf) {
+      const id = decode(likesOf[1]);
+      if (id === null || !ID_RE.test(id)) return bad("id inválido");
+      return cardLikes(env, request, id);
+    }
+    // coleção universal (Editor): quantas contas têm cada carta e quantas contas existem
+    if (url.pathname === "/api/owners") {
+      if (!(await currentUser(env, request))?.admin) return bad("sem permissão", 403);
+      if (request.method !== "GET") return bad("método não suportado", 405);
+      const [rows, accounts] = await env.DB.batch([
+        env.DB.prepare("SELECT player_id, COUNT(*) AS n FROM user_cards GROUP BY player_id"),
+        env.DB.prepare(`SELECT COUNT(*) AS n FROM "user"`),
+      ]);
+      const owners = Object.fromEntries((rows.results as { player_id: string; n: number }[]).map((r) => [r.player_id, r.n]));
+      return Response.json({ owners, accounts: (accounts.results[0] as { n: number } | undefined)?.n ?? 0 }, { headers: { "cache-control": "private, no-store" } });
     }
     const promoteMatch = url.pathname.match(/^\/api\/players\/([^/]+)\/promote$/);
     if (promoteMatch) {
@@ -406,7 +506,7 @@ export default {
       if (id === null || !ID_RE.test(id)) return bad("id inválido");
       return promote(env, id);
     }
-    const admin = url.pathname.match(/^\/api\/(players|teams|heroes|settings|upload)\/([^/]+)$/);
+    const admin = url.pathname.match(/^\/api\/(players|teams|heroes|settings|tournaments|schedule|upload)\/([^/]+)$/);
     if (admin) {
       if (!(await currentUser(env, request))?.admin) return bad("sem permissão", 403);
       const id = decode(admin[2]);
@@ -427,6 +527,8 @@ export default {
     if (url.pathname.startsWith("/img/")) {
       const key = decode(url.pathname.slice(5));
       if (key === null || !validKey(key)) return new Response("bad key", { status: 400 });
+      // artes enviadas para o banco são privadas: só abrem por /api/art-submissions, para quem enviou e admins
+      if (key.startsWith("submissions/")) return new Response("not found", { status: 404 });
       return serveImage(env, key);
     }
     return env.ASSETS.fetch(request);

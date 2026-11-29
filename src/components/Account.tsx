@@ -14,12 +14,12 @@ export function TwitchIcon({ className = "w-4 h-4" }: { className?: string }) {
 }
 
 const S = strings({
-  pt: { signIn: "Entrar", signOut: "Sair", profile: "Meu perfil", trades: "Trocas", settings: "Configurações", editor: "Editor", account: "Menu da conta" },
-  en: { signIn: "Sign in", signOut: "Sign out", profile: "My profile", trades: "Trades", settings: "Settings", editor: "Editor", account: "Account menu" },
-  es: { signIn: "Ingresar", signOut: "Salir", profile: "Mi perfil", trades: "Intercambios", settings: "Configuración", editor: "Editor", account: "Menú de la cuenta" },
+  pt: { signIn: "Entrar", signOut: "Sair", profile: "Meu perfil", trades: "Trocas", art: "Enviar arte", settings: "Configurações", editor: "Editor", account: "Menu da conta" },
+  en: { signIn: "Sign in", signOut: "Sign out", profile: "My profile", trades: "Trades", art: "Submit art", settings: "Settings", editor: "Editor", account: "Account menu" },
+  es: { signIn: "Ingresar", signOut: "Salir", profile: "Mi perfil", trades: "Intercambios", art: "Enviar arte", settings: "Configuración", editor: "Editor", account: "Menú de la cuenta" },
 });
 
-export function Account({ onProfile, onSettings, onEditor, onTrades }: { onProfile: () => void; onSettings: () => void; onEditor: () => void; onTrades: () => void }) {
+export function Account({ onProfile, onArt, onSettings, onEditor, onTrades }: { onProfile: () => void; onArt: () => void; onSettings: () => void; onEditor: () => void; onTrades: () => void }) {
   const t = useT(S);
   const { me } = useData();
   const [open, setOpen] = useState(false);
@@ -44,7 +44,7 @@ export function Account({ onProfile, onSettings, onEditor, onTrades }: { onProfi
         className={`${primaryBtn} shadow-[0_0_18px_rgba(255,239,215,0.35)] sm:min-h-10`}
         aria-label={t.signIn}
       >
-        <span>{t.signIn}</span>
+        <span className="text-base">{t.signIn}</span>
       </motion.a>
     );
   }
@@ -61,7 +61,7 @@ export function Account({ onProfile, onSettings, onEditor, onTrades }: { onProfi
         className="flex cursor-pointer items-center gap-2 rounded-full border border-zinc-200/25 bg-zinc-900/70 p-1 shadow-[0_0_14px_rgba(244,244,245,0.15)] hover:border-zinc-200/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 sm:pr-3"
       >
         {me.image ? <img src={me.image} alt="" className="size-8 rounded-full" /> : <span className="flex size-8 items-center justify-center rounded-full bg-zinc-700 text-sm font-bold text-white">{me.name.charAt(0).toUpperCase()}</span>}
-        <span className="hidden max-w-32 truncate text-sm font-bold text-zinc-100 sm:inline">{me.name}</span>
+        <span className="hidden max-w-32 truncate text-lg font-bold text-zinc-100 sm:inline">{me.name}</span>
       </motion.button>
       <AnimatePresence>
         {open && (
@@ -87,6 +87,14 @@ export function Account({ onProfile, onSettings, onEditor, onTrades }: { onProfi
             <button type="button" role="menuitem" onClick={() => { setOpen(false); onTrades(); }}
               className="min-h-11 w-full cursor-pointer rounded-lg px-2 text-left text-sm text-zinc-300 hover:bg-zinc-800/70 hover:text-white focus-visible:outline-2 focus-visible:outline-zinc-100 active:bg-zinc-700">
               {t.trades}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setOpen(false); onArt(); }}
+              className="min-h-11 w-full cursor-pointer rounded-lg px-2 text-left text-sm text-zinc-300 hover:bg-zinc-800/70 hover:text-white focus-visible:outline-2 focus-visible:outline-zinc-100 active:bg-zinc-700"
+            >
+              {t.art}
             </button>
             <button
               type="button"
