@@ -2,6 +2,7 @@ import { currentUser } from "./auth";
 import { DEFAULT_TRADE_DAYS, parseTrade, type TradeItem, type TradeOffer } from "./lib/trades";
 import { playerFromRow } from "./rows";
 import type { Env } from "./worker";
+import { tradeNotices } from "./tradeNotices";
 
 const PAGE_SIZE = 20;
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
@@ -12,6 +13,7 @@ type TradeRow = {
   sender_id: string; sender_name: string; sender_handle: string | null;
   recipient_id: string; recipient_name: string; recipient_handle: string | null;
   terms_json: string; created_at: number; expires_at: number; updated_at: number; cursor: number;
+  counter_of: string | null; replaced_by: string | null;
 };
 type ItemRow = { trade_id: string; side: TradeItem["side"]; player_id: string | null; snapshot: string };
 
@@ -36,6 +38,7 @@ async function readOffers(env: Env, rows: TradeRow[]): Promise<TradeOffer[]> {
       side: item.side, playerId: item.player_id, player: JSON.parse(item.snapshot) as TradeItem["player"],
     })),
     createdAt: row.created_at, expiresAt: row.expires_at, updatedAt: row.updated_at,
+    counterOf: row.counter_of, replacedBy: row.replaced_by,
   }));
 }
 
@@ -69,11 +72,14 @@ async function create(env: Env, request: Request, userId: string) {
     if (existing.sender_id !== userId || existing.terms_json !== terms) return bad("id_conflict", 409);
     return json({ offer: await readOne(env, input.id, userId) });
   }
-  const recipient = await env.DB.prepare("SELECT user_id FROM profile_handles WHERE handle = ?").bind(input.recipient).first<string>("user_id");
+  const parent = input.counterOf ? await readOne(env, input.counterOf, userId) : null;
+  if (input.counterOf && (!parent || parent.recipient.id !== userId)) return bad("not_found", 404);
+  if (parent && parent.status !== "pending") return bad(parent.status === "expired" ? "expired" : "closed", 409);
+  const recipient = parent?.sender.id ?? await env.DB.prepare("SELECT user_id FROM profile_handles WHERE handle = ?").bind(input.recipient).first<string>("user_id");
   if (!recipient) return bad("not_found", 404);
   if (recipient === userId) return bad("self");
   const now = Math.floor(Date.now() / 1000);
-  const expiresAt = input.expiresAt ?? now + DEFAULT_TRADE_DAYS * 86_400;
+  const expiresAt = input.expiresAt ?? parent?.expiresAt ?? now + DEFAULT_TRADE_DAYS * 86_400;
   if (expiresAt <= now || expiresAt > 8_640_000_000_000) return bad("invalid");
 
   const ids = [...input.offered, ...input.requested];
@@ -93,12 +99,13 @@ async function create(env: Env, request: Request, userId: string) {
 
   try {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO card_trades (id, method, sender_id, recipient_id, terms_json, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(input.id, input.method, userId, recipient, terms, expiresAt),
+      env.DB.prepare("INSERT INTO card_trades (id, method, sender_id, recipient_id, terms_json, expires_at, counter_of) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(input.id, input.method, userId, recipient, terms, expiresAt, input.counterOf ?? null),
       ...items.map((item) => env.DB.prepare("INSERT INTO card_trade_items (trade_id, side, player_id, snapshot) VALUES (?, ?, ?, ?)")
         .bind(input.id, item.side, item.id, JSON.stringify(available.find((player) => player.id === item.id)))),
     ]);
   } catch (error) {
+    if (String(error).includes("trade_closed")) return bad("closed", 409);
     // Repetição concorrente do mesmo envio usa o mesmo id e devolve a proposta já criada.
     if (!/UNIQUE|PRIMARY KEY/.test(String(error))) throw error;
     const saved = await env.DB.prepare("SELECT sender_id, terms_json FROM card_trades WHERE id = ?").bind(input.id).first<{ sender_id: string; terms_json: string }>();
@@ -132,6 +139,7 @@ export async function trades(env: Env, request: Request, rest: string): Promise<
   if (!user) return bad("login", 401);
   await env.DB.prepare("UPDATE card_trades SET status = 'expired', updated_at = unixepoch() WHERE status = 'pending' AND expires_at <= unixepoch() AND (sender_id = ?1 OR recipient_id = ?1)")
     .bind(user.id).run();
+  if (rest === "summary" || rest === "notifications" || rest === "notifications/read") return tradeNotices(env, request, user.id, rest);
   if (!rest) {
     if (request.method === "GET") return list(env, user.id, new URL(request.url));
     if (request.method === "POST") return create(env, request, user.id);

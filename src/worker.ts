@@ -14,6 +14,7 @@ import { artSubmissions } from "./artSubmissions";
 import { isSharePath, sharePage } from "./share";
 import { ART_SUBMISSIONS_PATH } from "./lib/artSubmissions";
 import { trades } from "./trades";
+import { tradeLists } from "./tradeLists";
 
 export interface Env {
   DB: D1Database;
@@ -447,6 +448,7 @@ export default {
     if (url.pathname === PROFILE_CARD_PATH) return profileCard(env, request);
     if (url.pathname === PROFILE_ART_PATH) return profileArt(env, request);
     if (url.pathname === "/api/trades" || url.pathname.startsWith("/api/trades/")) return trades(env, request, url.pathname.slice("/api/trades/".length));
+    if (url.pathname === "/api/trade-lists" || url.pathname.startsWith("/api/trade-lists/")) return tradeLists(env, request, url.pathname.slice("/api/trade-lists/".length));
     const fav = url.pathname.match(/^\/api\/favorites\/([^/]+)$/);
     if (fav) return favorite(env, request, decode(fav[1]) ?? "");
     const profileUser = url.pathname.match(/^\/api\/users\/([^/]+)$/);

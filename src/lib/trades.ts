@@ -19,6 +19,8 @@ export type TradeOffer = {
   createdAt: number;
   expiresAt: number;
   updatedAt: number;
+  counterOf: string | null;
+  replacedBy: string | null;
 };
 
 export type CreateTrade = {
@@ -28,7 +30,19 @@ export type CreateTrade = {
   offered: string[];
   requested: string[];
   expiresAt: number | null;
+  counterOf?: string;
 };
+
+export type TradeListKind = "wanted" | "offered";
+export type TradeLists = { wanted: string[]; offered: string[] };
+export type TradeSummary = { incoming: number; unread: number };
+export type TradeNotification = {
+  id: number; tradeId: string; kind: "offer" | "counter" | "accepted" | "declined" | "cancelled" | "expired";
+  createdAt: number; read: boolean; status: TradeStatus; other: TradeParty;
+};
+export type TradeNotifications = { notifications: TradeNotification[]; next: number | null };
+export type TradeMatch = { key: string; name: string; handle: string; give: string; receive: string };
+export type TradeMatches = { matches: TradeMatch[]; next: string | null };
 
 const ID = /^[\w-]{1,64}$/;
 
@@ -45,5 +59,6 @@ export function parseTrade(input: unknown): CreateTrade | null {
   if (![...offered, ...requested].every((id) => typeof id === "string" && ID.test(id)) || offered[0] === requested[0]) return null;
   const expiresAt = value.expiresAt ?? null;
   if (expiresAt !== null && (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt))) return null;
-  return { id: value.id, method: value.method, recipient, offered, requested, expiresAt };
+  if (value.counterOf !== undefined && (typeof value.counterOf !== "string" || !/^[0-9a-f-]{36}$/i.test(value.counterOf) || value.counterOf === value.id)) return null;
+  return { id: value.id, method: value.method, recipient, offered, requested, expiresAt, ...(value.counterOf ? { counterOf: value.counterOf as string } : {}) };
 }

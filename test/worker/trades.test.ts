@@ -33,6 +33,143 @@ async function owned(userId: string) {
 }
 
 describe("Troca de cartas", () => {
+  const lists = (cookie: string | undefined, body?: unknown, suffix = "") => SELF.fetch(`http://test/api/trade-lists${suffix}`, {
+    method: body === undefined ? "GET" : "PUT", headers: { ...(cookie ? { cookie } : {}), "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  it("contraproposta encerra a anterior e só transfere depois da nova aceitação", async () => {
+    const { sender, recipient, third, input } = await setup();
+    await seedPlayer("d");
+    await env.DB.prepare("INSERT INTO user_cards (user_id, player_id) VALUES (?, 'd')").bind(sender.userId).run();
+    await request(sender.cookie, "", "POST", input);
+    const counter = { ...input, id: crypto.randomUUID(), recipient: "alice", offered: ["b"], requested: ["d"], counterOf: input.id };
+    expect((await request(sender.cookie, "", "POST", counter)).status).toBe(404);
+    expect((await request(third.cookie, "", "POST", counter)).status).toBe(404);
+    const result = await request(recipient.cookie, "", "POST", counter);
+    expect(result.status).toBe(201);
+    const { offer } = await result.json<{ offer: TradeOffer }>();
+    expect(offer.sender.id).toBe(recipient.userId);
+    expect(offer.recipient.id).toBe(sender.userId);
+    expect(offer.counterOf).toBe(input.id);
+    expect(await owned(sender.userId)).toEqual(["a", "d"]);
+    const parent = await env.DB.prepare("SELECT status, replaced_by FROM card_trades WHERE id = ?").bind(input.id).first();
+    expect(parent).toEqual({ status: "cancelled", replaced_by: counter.id });
+    expect((await request(recipient.cookie, `/${input.id}/accept`, "POST")).status).toBe(409);
+    expect((await request(recipient.cookie, "", "POST", counter)).status).toBe(200);
+    expect((await request(recipient.cookie, "", "POST", { ...counter, id: crypto.randomUUID() })).status).toBe(409);
+    expect((await request(sender.cookie, `/${counter.id}/accept`, "POST")).status).toBe(200);
+    expect(await owned(sender.userId)).toEqual(["a", "b"]);
+    expect(await owned(recipient.userId)).toEqual(["d"]);
+  });
+
+  it("aceitação e contraproposta concorrentes não deixam duas propostas válidas", async () => {
+    const { sender, recipient, input } = await setup();
+    await request(sender.cookie, "", "POST", input);
+    const counter = { ...input, id: crypto.randomUUID(), recipient: "alice", offered: ["b"], requested: ["a"], counterOf: input.id };
+    const results = await Promise.all([
+      request(recipient.cookie, `/${input.id}/accept`, "POST"),
+      request(recipient.cookie, "", "POST", counter),
+    ]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.find((result) => !result.ok)?.status).toBe(409);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM user_cards").first("n")).toBe(3);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM card_trades WHERE status = 'pending'").first("n")).toBe(results[1].ok ? 1 : 0);
+  });
+
+  it("avisos privados contam propostas e resultados, sem duplicar no reenvio", async () => {
+    const { sender, recipient, third, input } = await setup();
+    await request(sender.cookie, "", "POST", input);
+    await request(sender.cookie, "", "POST", input);
+    expect(await (await request(recipient.cookie, "/summary")).json()).toEqual({ incoming: 1, unread: 1 });
+    expect(await (await request(third.cookie, "/summary")).json()).toEqual({ incoming: 0, unread: 0 });
+    expect((await request(undefined, "/notifications")).status).toBe(401);
+    expect((await request(recipient.cookie, "/notifications/read", "POST", {})).status).toBe(400);
+    expect((await request(recipient.cookie, "/notifications/read", "POST", { all: true })).status).toBe(200);
+    expect(await (await request(recipient.cookie, "/summary")).json()).toEqual({ incoming: 1, unread: 0 });
+    await request(recipient.cookie, `/${input.id}/accept`, "POST");
+    const notices = await (await request(sender.cookie, "/notifications")).json<{ notifications: { kind: string; read: boolean }[] }>();
+    expect(notices.notifications).toEqual([expect.objectContaining({ kind: "accepted", read: false })]);
+    expect((await request(sender.cookie, "/notifications?before=wrong")).status).toBe(400);
+    expect((await request(sender.cookie, "/summary", "POST")).status).toBe(405);
+  });
+
+  it("contraproposta e vencimento geram avisos para as pessoas certas", async () => {
+    const { sender, recipient, input } = await setup();
+    await request(sender.cookie, "", "POST", input);
+    const counter = { ...input, id: crypto.randomUUID(), recipient: "alice", offered: ["b"], requested: ["a"], counterOf: input.id };
+    await request(recipient.cookie, "", "POST", counter);
+    const first = await (await request(sender.cookie, "/notifications")).json<{ notifications: { kind: string }[] }>();
+    expect(first.notifications.map((notice) => notice.kind)).toEqual(["counter"]);
+    await env.DB.prepare("UPDATE card_trades SET expires_at = unixepoch() - 1 WHERE id = ?").bind(counter.id).run();
+    await request(sender.cookie, "/summary");
+    const expired = await env.DB.prepare("SELECT COUNT(*) AS n FROM trade_notifications WHERE trade_id = ? AND kind = 'expired'").bind(counter.id).first("n");
+    expect(expired).toBe(2);
+    expect((await request(sender.cookie, "", "POST", { ...input, id: crypto.randomUUID(), counterOf: counter.id })).status).toBe(409);
+  });
+
+  it("listas públicas validam posse, dão sugestões recíprocas e acompanham a troca", async () => {
+    const { sender, recipient, input } = await setup();
+    expect((await lists(undefined, { playerId: "b", kind: "wanted", enabled: true })).status).toBe(401);
+    for (const body of [{ playerId: "b", kind: "offered", enabled: true }, { playerId: "a", kind: "wanted", enabled: true }]) {
+      expect((await lists(sender.cookie, body)).status).toBe(409);
+    }
+    for (const [cookie, playerId, kind] of [[sender.cookie, "a", "offered"], [sender.cookie, "b", "wanted"], [recipient.cookie, "a", "wanted"], [recipient.cookie, "b", "offered"]] as const) {
+      expect((await lists(cookie, { playerId, kind, enabled: true })).status).toBe(200);
+    }
+    expect(await (await lists(undefined, undefined, "/alice")).json()).toEqual({ wanted: ["b"], offered: ["a"] });
+    const found = await (await lists(sender.cookie, undefined, "/matches")).json<{ matches: unknown[] }>();
+    expect(found.matches).toEqual([expect.objectContaining({ handle: "bob", give: "a", receive: "b" })]);
+    await request(sender.cookie, "", "POST", input);
+    await request(recipient.cookie, `/${input.id}/accept`, "POST");
+    expect(await (await lists(sender.cookie)).json()).toEqual({ wanted: [], offered: [] });
+    expect(await (await lists(recipient.cookie)).json()).toEqual({ wanted: [], offered: [] });
+    expect(await (await lists(sender.cookie, undefined, "/matches")).json()).toEqual({ matches: [], next: null });
+  });
+
+  it("lista não anuncia carta inativa ou sem posse e remover marca é idempotente", async () => {
+    const { sender } = await setup();
+    expect((await lists(sender.cookie, { playerId: "a", kind: "offered", enabled: true })).status).toBe(200);
+    await env.DB.prepare("UPDATE players SET extra_json = '{\"inactive\":true}' WHERE id = 'a'").run();
+    expect(await (await lists(undefined, undefined, "/alice")).json()).toEqual({ wanted: [], offered: [] });
+    expect((await lists(sender.cookie, { playerId: "a", kind: "offered", enabled: true })).status).toBe(409);
+    expect((await lists(sender.cookie, { playerId: "a", kind: "offered", enabled: false })).status).toBe(200);
+    expect((await lists(sender.cookie, { playerId: "a", kind: "offered", enabled: false })).status).toBe(200);
+    expect((await lists(sender.cookie, { playerId: "a", kind: "unknown", enabled: false })).status).toBe(400);
+    expect((await lists(undefined, undefined, "/missing")).status).toBe(404);
+  });
+
+  it("pagina avisos e sugestões sem repetir e aceita o id do perfil com letras maiúsculas", async () => {
+    const { sender, recipient, input } = await setup();
+    for (let i = 0; i < 21; i++) await request(sender.cookie, "", "POST", { ...input, id: crypto.randomUUID() });
+    const first = await (await request(recipient.cookie, "/notifications")).json<{ notifications: { id: number }[]; next: number }>();
+    const second = await (await request(recipient.cookie, `/notifications?before=${first.next}`)).json<{ notifications: { id: number }[]; next: number | null }>();
+    expect(first.notifications).toHaveLength(20);
+    expect(second.notifications).toHaveLength(1);
+    expect(second.next).toBeNull();
+    expect(new Set([...first.notifications, ...second.notifications].map((notice) => notice.id)).size).toBe(21);
+
+    for (const [cookie, playerId, kind] of [[sender.cookie, "a", "offered"], [recipient.cookie, "a", "wanted"]] as const) {
+      await lists(cookie, { playerId, kind, enabled: true });
+    }
+    for (let i = 0; i < 21; i++) {
+      const id = `match-${i}`;
+      await seedPlayer(id);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO user_cards (user_id, player_id) VALUES (?, ?)").bind(recipient.userId, id),
+        env.DB.prepare("INSERT INTO user_trade_lists (user_id, player_id, kind) VALUES (?, ?, 'wanted')").bind(sender.userId, id),
+        env.DB.prepare("INSERT INTO user_trade_lists (user_id, player_id, kind) VALUES (?, ?, 'offered')").bind(recipient.userId, id),
+      ]);
+    }
+    const matches = await (await lists(sender.cookie, undefined, "/matches")).json<{ matches: { key: string }[]; next: string }>();
+    const more = await (await lists(sender.cookie, undefined, `/matches?after=${encodeURIComponent(matches.next)}`)).json<{ matches: { key: string }[]; next: string | null }>();
+    expect(matches.matches).toHaveLength(20);
+    expect(more.matches).toHaveLength(1);
+    expect(more.next).toBeNull();
+    expect(new Set([...matches.matches, ...more.matches].map((match) => match.key)).size).toBe(21);
+    await env.DB.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) SELECT ?, name, ?, emailVerified, createdAt, updatedAt FROM "user" WHERE id = ?').bind("MixedCase", "mixedcase@test.local", sender.userId).run();
+    expect((await lists(undefined, undefined, "/MixedCase")).status).toBe(200);
+  });
+
   it("pagina as propostas sem repetir registros e valida o cursor", async () => {
     const { sender, recipient, input } = await setup();
     for (let index = 0; index < 21; index++) {
