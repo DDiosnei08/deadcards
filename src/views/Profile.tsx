@@ -14,6 +14,7 @@ import { MAX_FAVORITES, PROFILE_ART_PATH, PROFILE_CARD_PATH, PROFILE_NAME_MAX, p
 import { FRAME_PRESETS, getCardTier } from "../lib/rarity";
 import { useMyCards } from "../lib/myCards";
 import { ProfileTradeLists } from "../components/TradeLists";
+import { ProfileAvatar } from "../components/ProfileAvatar";
 import type { Player } from "../lib/types";
 import { easeOut, field, pill, primaryBtn } from "../lib/ui";
 import { cascade, useSettled } from "../lib/motion";
@@ -105,9 +106,9 @@ function issueOf(error: unknown): Issue {
 }
 
 /** `onArtist`: avisa se o perfil aberto é de artista, para o fundo do site ficar em grafite. */
-export function Profile({ userId, onOpenCard, onRedeem, onArtist, onTrade }: { userId: string; onOpenCard: (id: string, ownerHandle?: string) => void; onRedeem: () => void; onArtist: (artist: boolean) => void; onTrade: (handle: string, requested?: string, offered?: string) => void }) {
+export function Profile({ userId, showWishlist = false, onOpenCard, onRedeem, onArtist, onTrade }: { userId: string; showWishlist?: boolean; onOpenCard: (id: string, ownerHandle?: string) => void; onRedeem: () => void; onArtist: (artist: boolean) => void; onTrade: (handle: string, requested?: string, offered?: string) => void }) {
   const t = useT(S);
-  const { me, settings, heroArt } = useData();
+  const { me, settings, heroArt, refreshMe } = useData();
   const [profile, setProfile] = useState<PublicProfile>();
   const [error, setError] = useState<Issue>();
   const [editing, setEditing] = useState(false);
@@ -149,9 +150,7 @@ export function Profile({ userId, onOpenCard, onRedeem, onArtist, onTrade }: { u
   const identity = (
     <div className="flex min-w-0 items-center gap-7">
       <div className="relative shrink-0 -rotate-2 bg-dl-text p-1 shadow-[0_8px_20px_rgb(0_0_0/0.5)]">
-        {profile.image
-          ? <img src={profile.image} alt="" className="aspect-square w-16 object-cover grayscale-[0.35] sm:w-20" />
-          : <span aria-hidden="true" className="flex aspect-square w-16 items-center justify-center bg-zinc-800 font-display text-2xl font-black text-dl-text sm:w-20">{profile.name.charAt(0).toUpperCase()}</span>}
+        <ProfileAvatar name={profile.name} image={profile.image} card={profile.avatarCard} size={64} />
         {/* no perfil de artista o carimbo da ficha diz Artista, em rosa */}
         <span aria-hidden={!profile.artist} className={`dossier-stamp absolute -right-4 bottom-1 rotate-[-14deg] ${profile.artist ? "dossier-stamp-artist" : ""}`}>{profile.artist ? t.artistStamp : t.stamp}</span>
       </div>
@@ -200,7 +199,7 @@ export function Profile({ userId, onOpenCard, onRedeem, onArtist, onTrade }: { u
           <ProfileEditor
             artist={!!profile.artist}
             onCancel={() => setEditing(false)}
-            onSaved={(saved) => { setProfile({ ...profile, card: saved }); setEditing(false); }}
+            onSaved={(saved) => { setProfile({ ...profile, card: saved, ...(profile.avatarCard ? { avatarCard: saved } : {}) }); setEditing(false); void refreshMe().catch(() => undefined); }}
           />
         </EditorDialog>
       )}
@@ -236,7 +235,7 @@ export function Profile({ userId, onOpenCard, onRedeem, onArtist, onTrade }: { u
       {me?.admin && <ArtistAdminPanel userId={profile.id} onChanged={() => setVersion((v) => v + 1)} />}
       {profile.artist && <Achievements ids={profile.cards} profileCard={!!profile.card} favorites={profile.favorites.length} collapsible seenKey={owner ? `achievements-seen:${profile.id}` : undefined} />}
       <ProfileFavorites ids={profile.cards} profileFavorites={profile.favorites} owner={owner} onOpenCard={(id) => onOpenCard(id, !owner ? profile.handle ?? undefined : undefined)} />
-      <ProfileTradeLists userId={profile.id} handle={profile.handle} owner={owner} onTrade={onTrade} onOpenCard={(id) => onOpenCard(id, !owner && profile.cards.includes(id) ? profile.handle ?? undefined : undefined)} />
+      <ProfileTradeLists userId={profile.id} handle={profile.handle} owner={owner} initialWanted={showWishlist} onTrade={onTrade} onOpenCard={(id) => onOpenCard(id, !owner && profile.cards.includes(id) ? profile.handle ?? undefined : undefined)} />
       <ProfileCards ids={profile.cards} profileFavorites={profile.favorites} owner={owner} onOpenCard={(id) => onOpenCard(id, !owner ? profile.handle ?? undefined : undefined)} onRedeem={onRedeem} />
     </section>
   );

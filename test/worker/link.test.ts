@@ -59,6 +59,8 @@ describe("juntar contas", () => {
       env.DB.prepare("INSERT INTO user_trade_lists (user_id, player_id, kind) VALUES (?, 'trade-a', 'wanted')").bind(source.userId),
       env.DB.prepare("INSERT INTO user_trade_lists (user_id, player_id, kind) VALUES (?, 'trade-c', 'wanted')").bind(source.userId),
     ]);
+    expect((await saveCard(source.cookie, "Minha carta")).status).toBe(200);
+    expect((await SELF.fetch("http://test/api/profile/preferences", { method: "PUT", headers: { cookie: source.cookie, "content-type": "application/json" }, body: JSON.stringify({ cardAvatar: true }) })).status).toBe(200);
     const link = await start(target.cookie);
     expect((await post("finish", `${source.cookie}; ${link}`, { confirm: true })).status).toBe(200);
     const rows = await env.DB.prepare("SELECT id, sender_id, status FROM card_trades ORDER BY status").all<{ id: string; sender_id: string; status: string }>();
@@ -70,6 +72,7 @@ describe("juntar contas", () => {
     expect(await ids("SELECT player_id AS v FROM user_cards WHERE user_id = ?", target.userId)).toEqual(["trade-b", "trade-c"]);
     expect(await ids("SELECT player_id AS v FROM user_trade_lists WHERE user_id = ?", target.userId)).toEqual(["trade-a", "trade-b"]);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM trade_notifications WHERE user_id = ? AND kind = 'accepted'").bind(target.userId).first("n")).toBe(1);
+    expect(await env.DB.prepare("SELECT card_avatar FROM profile_preferences WHERE user_id = ?").bind(target.userId).first("card_avatar")).toBe(1);
   });
 
   it("valida login, provedor e o cookie assinado", async () => {

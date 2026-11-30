@@ -15,6 +15,8 @@ import { isSharePath, sharePage } from "./share";
 import { ART_SUBMISSIONS_PATH } from "./lib/artSubmissions";
 import { trades } from "./trades";
 import { tradeLists } from "./tradeLists";
+import { profilePreferences, readProfilePreferences } from "./profilePreferences";
+import { PROFILE_PREFERENCES_PATH } from "./lib/profile";
 
 export interface Env {
   DB: D1Database;
@@ -442,10 +444,12 @@ export default {
       const user = await currentUser(env, request);
       if (!user) return Response.json(null);
       const providers = await env.DB.prepare(`SELECT DISTINCT "providerId" AS p FROM "account" WHERE "userId" = ?`).bind(user.id).all<{ p: string }>();
-      return Response.json({ ...user, handle: await handleOf(env, user.id), providers: providers.results.map((r) => r.p) });
+      const preferences = await readProfilePreferences(env, user.id);
+      return Response.json({ ...user, ...(preferences.cardAvatar && preferences.card ? { avatarCard: preferences.card } : {}), handle: await handleOf(env, user.id), providers: providers.results.map((r) => r.p) });
     }
     if (url.pathname.startsWith("/api/account/link/")) return accountLink(env, request, url.pathname.slice("/api/account/link/".length));
     if (url.pathname === PROFILE_CARD_PATH) return profileCard(env, request);
+    if (url.pathname === PROFILE_PREFERENCES_PATH) return profilePreferences(env, request);
     if (url.pathname === PROFILE_ART_PATH) return profileArt(env, request);
     if (url.pathname === "/api/trades" || url.pathname.startsWith("/api/trades/")) return trades(env, request, url.pathname.slice("/api/trades/".length));
     if (url.pathname === "/api/trade-lists" || url.pathname.startsWith("/api/trade-lists/")) return tradeLists(env, request, url.pathname.slice("/api/trade-lists/".length));

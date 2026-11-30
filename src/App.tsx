@@ -243,8 +243,9 @@ export default function App() {
 
 function Shell() {
   // o endereço de entrada decide a tela: aba, perfil, time ou carta aberta (links compartilhados)
-  const [start] = useState(() => parseRoute(location.pathname));
+  const [start] = useState(() => parseRoute(location.pathname, location.search));
   const [profileId, setProfileId] = useState(start.profile);
+  const [wishlist, setWishlist] = useState(start.wishlist);
   const [artistProfile, setArtistProfile] = useState(false);
   const [tab, setTab] = useState<Tab>(start.tab);
   // direção da troca de aba, derivada durante a renderização (padrão do React para "valor anterior")
@@ -269,7 +270,7 @@ function Shell() {
   const go = (id: Tab) => { setFocusTeam(undefined); setTeam(undefined); setLab(undefined); setSquad(undefined); setTab(id); };
   const openTeam = (id: string) => { const key = teamKey(teams, id); setFocusTeam(key); setTeam(key); setTab("teams"); };
   const editCard = (id: string) => { setSpotlight(null); setEditId(id); setTab("editor"); };
-  const openProfile = (id: string) => { setProfileId(id); setTab("profile"); };
+  const openProfile = (id: string) => { setProfileId(id); setWishlist(undefined); setTab("profile"); };
   const openTrades = (handle = "", requested = "", offered = "") => { setSpotlight(null); setTradeRecipient(handle); setTradeRequested(requested); setTradeOffered(offered); setTradeLaunch((value) => value + 1); setTab("trades"); };
   const openCard = (id: string, ownerHandle?: string) => { setSpotlightOwner(ownerHandle); setSpotlight(id); };
   useEffect(() => { window.scrollTo(0, 0); }, [tab, profileId]);
@@ -281,17 +282,18 @@ function Shell() {
   // cada tela vira uma entrada no histórico: o voltar do navegador volta para a tela anterior (e fecha a carta aberta)
   const first = useRef(true);
   useEffect(() => {
-    const path = routePath({ tab, profile: profileId, team, card: spotlight ?? undefined, lab, squad });
-    if (location.pathname !== path) history[first.current ? "replaceState" : "pushState"](null, "", path);
+    const path = routePath({ tab, profile: profileId, wishlist, team, card: spotlight ?? undefined, lab, squad });
+    if (`${location.pathname}${location.search}${location.hash}` !== path) history[first.current ? "replaceState" : "pushState"](null, "", path);
     // o título da prévia (carta, time, perfil) vale só para quem chegou pelo link; navegando, volta ao do site
     if (!first.current) document.title = "Cardslock";
     first.current = false;
-  }, [tab, profileId, team, spotlight, lab, squad]);
+  }, [tab, profileId, wishlist, team, spotlight, lab, squad]);
   useEffect(() => {
     const back = () => {
-      const r = parseRoute(location.pathname);
+      const r = parseRoute(location.pathname, location.search);
       setTab(r.tab);
       setProfileId(r.profile);
+      setWishlist(r.wishlist);
       setTeam(r.team);
       setFocusTeam(r.team);
       setSpotlightOwner(undefined);
@@ -353,10 +355,10 @@ function Shell() {
             {tab === "home" && <Home onOpenTeam={openTeam} onOpenCard={openCard} onNavigate={go} />}
             {tab === "teams" && <Teams focusTeamId={focusTeam && teamByKey(teams, focusTeam)?.id} teamId={team && teamByKey(teams, team)?.id} onOpenCard={openCard} onPick={(id) => setTeam(teamKey(teams, id))} />}
             {tab === "tierlist" && <TierList onOpenCard={openCard} onOpenTeam={openTeam} />}
-            {tab === "collection" && <Collection onOpenCard={openCard} />}
+            {tab === "collection" && <Collection key={me?.id ?? "guest"} onOpenCard={openCard} />}
             {tab === "redeem" && <Redeem onOpenCard={openCard} />}
             {tab === "compare" && <Lab sub={lab ?? "dream"} squad={squad} onSub={(s) => { setSquad(undefined); setLab(s === "compare" ? "compare" : undefined); }} onSquadEdit={() => setSquad(undefined)} onOpenCard={openCard} />}
-            {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={openCard} onRedeem={() => setTab("redeem")} onArtist={setArtistProfile} onTrade={openTrades} />}
+            {tab === "profile" && profileId && <Profile key={`${profileId}:${!!wishlist}`} userId={profileId} showWishlist={wishlist} onOpenCard={openCard} onRedeem={() => setTab("redeem")} onArtist={setArtistProfile} onTrade={openTrades} />}
             {tab === "trades" && <Trades key={`${me?.id}:${tradeRecipient}:${tradeRequested}:${tradeOffered}:${tradeLaunch}`} recipientHandle={tradeRecipient} requestedId={tradeRequested} offeredId={tradeOffered} onOpenCard={openCard} />}
             {tab === "settings" && me && <Settings link={linkResult} />}
             {tab === "art" && me && <ArtSubmit />}

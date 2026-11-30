@@ -1,15 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BootScreen } from "../components/BootScreen";
 import type { AppData, HeroArt } from "./types";
 import type { InventoryPack, PackKind, PackType } from "./packs";
 import { DEFAULT_TIER_CONFIG } from "./cards";
 import { strings, useT } from "./i18n";
 import { TRADES_PATH, type CreateTrade, type TradeFolder, type TradePage, type TradeLists, type TradeListKind, type TradeMatches, type TradeSummary, type TradeNotifications } from "./trades";
-import type { PublicProfile } from "./profile";
+import { PROFILE_PREFERENCES_PATH, type ProfileCard, type ProfilePreferences, type PublicProfile } from "./profile";
 
 type ApiHero = { name: string; player_selectable?: boolean; images?: { icon_hero_card_webp?: string; icon_image_small_webp?: string } };
 
-export type Me = { id: string; handle: string | null; providers: string[]; name: string; image: string | null; admin: boolean } | null;
+export type Me = { id: string; handle: string | null; providers: string[]; name: string; image: string | null; avatarCard?: ProfileCard; admin: boolean } | null;
 
 type Ctx = AppData & {
   heroNames: string[];
@@ -17,6 +17,7 @@ type Ctx = AppData & {
   heroIcon: (name: string) => string | null;
   me: Me;
   reload: () => Promise<void>;
+  refreshMe: () => Promise<void>;
 };
 
 const DataContext = createContext<Ctx | null>(null);
@@ -49,6 +50,8 @@ async function post<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  profilePreferences: (signal?: AbortSignal) => get<ProfilePreferences>(PROFILE_PREFERENCES_PATH, signal),
+  saveProfilePreferences: (cardAvatar: boolean) => call(PROFILE_PREFERENCES_PATH, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardAvatar }) }) as Promise<ProfilePreferences>,
   tradeProfile: (handle: string) => get<PublicProfile>(`/api/users/${encodeURIComponent(handle)}`),
   trades: (folder: TradeFolder, before?: number, signal?: AbortSignal) =>
     get<TradePage>(`${TRADES_PATH}?folder=${folder}${before ? `&before=${before}` : ""}`, signal),
@@ -84,6 +87,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [apiHeroes, setApiHeroes] = useState<ApiHero[]>([]);
   const [me, setMe] = useState<Me>(null);
   const [error, setError] = useState("");
+  const refreshMe = useCallback(async () => {
+    const response = await fetch("/api/me");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    setMe(await response.json() as Me);
+  }, []);
 
   const reload = () =>
     fetch("/api/data")
@@ -93,7 +101,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     reload();
-    fetch("/api/me").then((r) => (r.ok ? (r.json() as Promise<Me>) : null)).then(setMe).catch(() => setMe(null));
+    fetch("/api/me").then((response) => response.ok ? response.json() as Promise<Me> : null).then(setMe).catch(() => setMe(null));
     fetch("/api/deadlock?path=/v1/assets/heroes")
       .then((r) => (r.ok ? (r.json() as Promise<ApiHero[]>) : []))
       .then((list) => setApiHeroes(list.filter((h) => h.player_selectable !== false)))
@@ -117,8 +125,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       heroIcon: (name) => byName.get(name.toLowerCase())?.images?.icon_image_small_webp ?? null,
       me,
       reload,
+      refreshMe,
     };
-  }, [data, apiHeroes, me]);
+  }, [data, apiHeroes, me, refreshMe]);
 
   if (error) return <div className="flex min-h-dvh items-center justify-center text-sm text-red-300">{t.loadFail}: {error}</div>;
   if (!value) return <BootScreen label={t.loading} />;

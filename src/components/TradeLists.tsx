@@ -5,6 +5,7 @@ import { useMyCards } from "../lib/myCards";
 import { refreshTradeLists, setTradeList, useMyTradeLists } from "../lib/tradeLists";
 import type { TradeLists } from "../lib/trades";
 import type { Player } from "../lib/types";
+import { wishlistUrl } from "../lib/profile";
 import { pill, primaryBtn, sectionTitle } from "../lib/ui";
 import { Card } from "./Card";
 
@@ -12,6 +13,11 @@ const S = strings({
   pt: { title: "Trocas e desejos", offered: "Disponíveis para troca", wanted: "Lista de desejos", want: "Quero esta carta", offering: "Oferecer para troca", markedWanted: "Na lista de desejos", markedOffered: "Disponível para troca", loading: "Carregando listas…", saving: "Salvando…", failed: "Não foi possível salvar ou carregar as listas.", retry: "Tentar novamente", empty: "Nenhuma carta marcada aqui.", hint: "Abra uma carta na Coleção para marcar o que procura ou oferece. As listas são públicas.", propose: "Propor troca", give: "Oferecer esta carta", more: "Mostrar mais" },
   en: { title: "Trades and wishes", offered: "Available to trade", wanted: "Wishlist", want: "I want this card", offering: "Offer for trade", markedWanted: "On wishlist", markedOffered: "Available to trade", loading: "Loading lists…", saving: "Saving…", failed: "Couldn't save or load the lists.", retry: "Try again", empty: "No cards marked here.", hint: "Open a card in Collection to mark what you want or offer. These lists are public.", propose: "Offer a trade", give: "Offer this card", more: "Show more" },
   es: { title: "Intercambios y deseos", offered: "Disponibles para intercambiar", wanted: "Lista de deseos", want: "Quiero esta carta", offering: "Ofrecer para intercambiar", markedWanted: "En la lista de deseos", markedOffered: "Disponible para intercambiar", loading: "Cargando listas…", saving: "Guardando…", failed: "No se pudieron guardar o cargar las listas.", retry: "Reintentar", empty: "No hay cartas marcadas aquí.", hint: "Abre una carta en Colección para marcar lo que buscas u ofreces. Las listas son públicas.", propose: "Proponer intercambio", give: "Ofrecer esta carta", more: "Mostrar más" },
+});
+const SHARE = strings({
+  pt: { share: "Compartilhar lista de desejos", copied: "Link da lista copiado.", copy: "Copie o link da lista" },
+  en: { share: "Share wishlist", copied: "Wishlist link copied.", copy: "Copy the wishlist link" },
+  es: { share: "Compartir lista de deseos", copied: "Enlace de la lista copiado.", copy: "Copia el enlace de la lista" },
 });
 
 export function ProposeTradeButton({ onClick, disabled = false }: { onClick: () => void; disabled?: boolean }) {
@@ -45,15 +51,18 @@ export function TradeListControls({ player }: { player: Player }) {
   );
 }
 
-export function ProfileTradeLists({ userId, handle, owner, onOpenCard, onTrade }: { userId: string; handle: string | null; owner: boolean; onOpenCard: (id: string) => void; onTrade: (handle: string, requested?: string, offered?: string) => void }) {
+export function ProfileTradeLists({ userId, handle, owner, initialWanted = false, onOpenCard, onTrade }: { userId: string; handle: string | null; owner: boolean; initialWanted?: boolean; onOpenCard: (id: string) => void; onTrade: (handle: string, requested?: string, offered?: string) => void }) {
   const t = useT(S);
+  const sharing = useT(SHARE);
   const { players, me } = useData();
   const { owned } = useMyCards();
   const mine = useMyTradeLists();
   const [remote, setRemote] = useState<TradeLists>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [kind, setKind] = useState<keyof TradeLists>("offered");
+  const [kind, setKind] = useState<keyof TradeLists>(initialWanted ? "wanted" : "offered");
+  const [copied, setCopied] = useState(false);
+  const [copyLink, setCopyLink] = useState<string>();
   const [limit, setLimit] = useState(12);
   useEffect(() => {
     if (owner) return;
@@ -63,10 +72,22 @@ export function ProfileTradeLists({ userId, handle, owner, onOpenCard, onTrade }
     return () => controller.abort();
   }, [userId, owner, revision]);
   const lists = owner ? mine.lists : remote;
+  const ready = !!lists;
+  useEffect(() => {
+    if (initialWanted && ready) requestAnimationFrame(() => document.getElementById("trade-lists")?.scrollIntoView({ block: "start" }));
+  }, [initialWanted, ready]);
+  const share = async () => {
+    const url = `${location.origin}${wishlistUrl(handle ?? userId)}`;
+    setCopied(false); setCopyLink(undefined);
+    try { await navigator.clipboard.writeText(url); setCopied(true); } catch { setCopyLink(url); }
+  };
   const cards = players.filter((player) => !player.inactive && lists?.[kind].includes(player.id));
   return (
-    <section aria-labelledby="profile-trade-lists" className="flex flex-col gap-5 border-t border-zinc-200/15 pt-6">
+    <section id="trade-lists" aria-labelledby="profile-trade-lists" className="flex scroll-mt-24 flex-col gap-5 border-t border-zinc-200/15 pt-6">
       <h2 id="profile-trade-lists" className={sectionTitle}>{t.title}</h2>
+      <button type="button" className={`${pill(false)} self-start`} onClick={share}>{sharing.share}</button>
+      {copied && <p role="status" className="text-sm text-emerald-300">{sharing.copied}</p>}
+      {copyLink && <label className="flex flex-col gap-2 text-sm text-zinc-300">{sharing.copy}<input readOnly value={copyLink} onFocus={(event) => event.currentTarget.select()} className="min-h-11 w-full rounded-lg bg-zinc-900 p-3 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-100" /></label>}
       {owner && <p className="text-sm text-zinc-400">{t.hint}</p>}
       <div role="group" aria-label={t.title} className="flex flex-wrap gap-2">
         {(["offered", "wanted"] as const).map((key) => <button key={key} type="button" aria-pressed={kind === key} className={pill(kind === key)} onClick={() => { setKind(key); setLimit(12); }}>{t[key]} {lists ? `(${lists[key].length})` : ""}</button>)}
