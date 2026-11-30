@@ -17,6 +17,14 @@ npm run dev
 
 Abre em `http://localhost:5173`. Para contribuir, veja o [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Coleção, perfil e agenda
+
+- **Cartas que faltam:** filtra o catálogo pela posse atual. Filtros, busca, ordenação e a tela escolhida ficam salvos neste navegador, separados por conta.
+- **Álbuns:** na Coleção, acompanhe cartas ativas por time, herói ou função. Abra um álbum para ver as cartas e filtrar as que faltam; o progresso acompanha resgates e trocas.
+- **Desejos:** o botão de compartilhar gera `/u/<perfil>?list=wanted#trade-lists`, que abre diretamente a lista pública de desejos.
+- **Agenda:** cada evento permite abrir um rascunho no Google Agenda ou baixar `.ics`. Como o catálogo informa só o início, a duração sugerida é de uma hora, ajustável na agenda. O formato segue o [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) e o link usa o [modelo documentado pelo Google](https://developers.google.com/workspace/calendar/api/concepts/inviting-attendees-to-events).
+- **Imagem do perfil:** em Configurações, escolha a miniatura da própria carta. O servidor guarda só essa preferência e lê a carta atual da conta; não recebe arquivo, URL nem referência a outra carta para o avatar.
+
 ## Trocas
 
 Entre em **Trocas** pelo menu da conta ou em **Propor troca** no perfil de outra pessoa. Informe o @, escolha uma carta sua e uma da outra coleção e confira a proposta. A primeira versão permite uma carta por uma carta, incluindo especiais e exclusivas ativas.
