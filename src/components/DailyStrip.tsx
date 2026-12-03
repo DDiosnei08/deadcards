@@ -290,11 +290,11 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
   return (
     <section aria-labelledby="daily-title" className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="daily-title" className="text-sm font-extrabold tracking-[0.2em] text-area uppercase title-depth">{t.title}</h2>
+          <h2 id="daily-title" className="text-lg font-extrabold tracking-[0.2em] text-area uppercase title-depth">{t.title}</h2>
           <span className="text-xs font-bold tracking-widest text-zinc-300 uppercase tabular-nums">{t.dayOf(Math.max(done, today || 0) || 1, status.length)}</span>
         </div>
         <Road length={status.length} done={done} marker={today || (me?.claimedToday ? done : 0)} live={todayIsPack} rewards={status.rewards} onOpen={setPeek} />
-        <p className="text-sm text-pretty text-zinc-200">{line}</p>
+        <p className="text-lg text-pretty text-zinc-200">{line}</p>
         {next && <NextLine m={next} inDays={inDays} />}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {button}
@@ -326,13 +326,15 @@ function NextLine({ m, inDays }: { m: DailyMilestone; inDays: number }) {
   );
 }
 
-const ROAD_PAD = 56; // margem das pontas: metade da maleta e folga do destaque, para a do dia 1 e a do último dia não cortarem
-const ROAD_CASE = 96; // largura da maleta da trilha (w-24)
+const CASE_MAX = 124; // maleta da trilha no máximo (30% maior que a de 96 px)
+const CASE_MIN = 96; // abaixo disso a trilha rola de lado em vez de encolher a maleta
+const HALO = 28; // folga das pontas para o brilho das últimas maletas não ser cortado pela borda da rolagem
+const ROOM = 30; // folga acima das maletas: brilho, flutuar e o destaque do hover
 
 /**
  * Trilha de maletas: um ponto por dia do ciclo e a maleta de verdade em cada dia de pack.
- * O passo entre os dias estica para ocupar a largura, mas nunca fica menor que o necessário para as maletas
- * não se encostarem; se não couber, a trilha rola de lado e abre centrada em `marker` (hoje).
+ * A maleta cresce até CASE_MAX se couber na largura sem encostar na vizinha; se nem CASE_MIN couber
+ * (celular), a trilha rola de lado (arrastando no mouse, deslizando no toque, sem barra) e abre centrada em `marker` (hoje).
  */
 function Road({ length, done, marker, live, rewards, onOpen }: { length: number; done: number; marker: number; live: boolean; rewards: DailyMilestone[]; onOpen: (m: DailyMilestone) => void }) {
   const t = useT(S);
@@ -345,32 +347,59 @@ function Road({ length, done, marker, live, rewards, onOpen }: { length: number;
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // menor distância entre dois marcos, para as maletas caberem lado a lado
-  const gap = rewards.reduce((g, r, i) => (i ? Math.min(g, r.day - rewards[i - 1].day) : g), length);
-  const minStep = Math.min(48, Math.max(22, Math.ceil((ROAD_CASE + 8) / Math.max(1, gap))));
-  const step = length > 1 ? Math.max(minStep, (width - 2 * ROAD_PAD) / (length - 1)) : 0;
-  const x = (d: number) => ROAD_PAD + (d - 1) * step;
-  const full = 2 * ROAD_PAD + (length - 1) * step;
+  // menor distância entre dois marcos: as maletas desses dois dias são as que podem se encostar
+  const gap = Math.max(1, rewards.reduce((g, r, i) => (i ? Math.min(g, r.day - rewards[i - 1].day) : g), length));
+  const n = Math.max(1, length - 1);
+  // maior maleta c com gap * passo - 8 >= c, sendo passo = (largura - c - 2 * HALO) / n
+  const fit = (gap * (width - 2 * HALO) - 8 * n) / (gap + n);
+  const caseW = Math.round(Math.min(CASE_MAX, Math.max(CASE_MIN, fit)));
+  const caseH = Math.round((caseW * 2) / 3);
+  const pad = caseW / 2 + HALO;
+  const step = length > 1 ? Math.max((caseW + 8) / gap, (width - 2 * pad) / n) : 0;
+  const x = (d: number) => pad + (d - 1) * step;
+  const full = 2 * pad + (length - 1) * step;
+  const lineY = ROOM + caseH + 14;
+  const scrolls = full > width + 1;
   useLayoutEffect(() => {
     const el = wrap.current;
-    if (el && marker && el.scrollWidth > el.clientWidth) el.scrollLeft = ROAD_PAD + (marker - 1) * step - el.clientWidth / 2;
-  }, [marker, step]);
+    if (el && marker && el.scrollWidth > el.clientWidth) el.scrollLeft = pad + (marker - 1) * step - el.clientWidth / 2;
+  }, [marker, step, pad]);
+
+  // arrastar com o mouse rola a trilha; um arrasto não conta como clique na maleta
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const onDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && scrolls && wrap.current) drag.current = { x: e.clientX, left: wrap.current.scrollLeft, moved: false };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || !wrap.current) return;
+    if (Math.abs(e.clientX - d.x) > 4) d.moved = true;
+    wrap.current.scrollLeft = d.left - (e.clientX - d.x);
+  };
+  const onUp = () => {
+    dragged.current = !!drag.current?.moved;
+    drag.current = null;
+  };
 
   return (
-    <div ref={wrap} className="scrollbar-thin overflow-x-auto overscroll-x-contain pt-6 pb-1">
-      <div className="relative h-27" style={{ width: full }}>
+    <div ref={wrap} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}
+      onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); dragged.current = false; } }}
+      className={`scrollbar-none overflow-x-auto overscroll-x-contain select-none [&::-webkit-scrollbar]:hidden ${scrolls ? "cursor-grab active:cursor-grabbing" : ""}`}>
+      <div className="relative" style={{ width: full, height: lineY + 30 }}>
         <div aria-hidden="true">
-          <div className="absolute inset-x-0 top-19 h-1 rounded-full bg-zinc-800" />
-          {done > 0 && <div className="absolute top-19 left-0 h-1 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ width: x(done) }} />}
+          <div className="absolute inset-x-0 h-1 rounded-full bg-zinc-800" style={{ top: lineY }} />
+          {done > 0 && <div className="absolute left-0 h-1 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ top: lineY, width: x(done) }} />}
           {Array.from({ length }, (_, i) => i + 1).map((d) => d === marker ? (
-            <span key={d} className="absolute top-[69px] size-4.5 -translate-x-1/2 rounded-full bg-dl-black ring-3 ring-area" style={{ left: x(d) }} />
+            <span key={d} className="absolute size-4.5 -translate-1/2 rounded-full bg-dl-black ring-3 ring-area" style={{ left: x(d), top: lineY + 2 }} />
           ) : (
-            <span key={d} className={`absolute top-[72px] size-3 -translate-x-1/2 rounded-full ${d <= done ? "bg-area" : "bg-zinc-700"}`} style={{ left: x(d) }} />
+            <span key={d} className={`absolute size-3 -translate-1/2 rounded-full ${d <= done ? "bg-area" : "bg-zinc-700"}`} style={{ left: x(d), top: lineY + 2 }} />
           ))}
-          {rewards.map((r) => r.day !== marker && (
-            <span key={r.day} className={`absolute top-23 -translate-x-1/2 text-[10px] font-bold whitespace-nowrap tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`} style={{ left: x(r.day) }}>{t.dayN(r.day)}</span>
+          {/* o "dia N" de um marco colado no "hoje" sai: os dois textos se encostariam */}
+          {rewards.map((r) => (!marker || Math.abs(r.day - marker) * step >= 48) && (
+            <span key={r.day} className={`absolute -translate-x-1/2 text-[11px] font-bold whitespace-nowrap tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`} style={{ left: x(r.day), top: lineY + 14 }}>{t.dayN(r.day)}</span>
           ))}
-          {marker > 0 && <span className="absolute top-23 -translate-x-1/2 text-[10px] font-extrabold tracking-widest whitespace-nowrap text-area uppercase" style={{ left: x(marker) }}>{t.here}</span>}
+          {marker > 0 && <span className="absolute -translate-x-1/2 text-[11px] font-extrabold tracking-widest whitespace-nowrap text-area uppercase" style={{ left: x(marker), top: lineY + 14 }}>{t.here}</span>}
         </div>
         {/* maletas: passar o mouse destaca, clicar abre grande com as chances */}
         {rewards.map((r, i) => {
@@ -378,16 +407,16 @@ function Road({ length, done, marker, live, rewards, onOpen }: { length: number;
           const big = i >= rewards.length - 2;
           const waiting = r.day > done;
           return (
-          <button key={r.day} type="button" disabled={!r.pack} onClick={() => onOpen(r)} aria-label={t.mile(r.day, r.pack?.name ?? t.gone, r.day <= done)}
-            className={`absolute top-0 flex h-16 w-24 -translate-x-1/2 cursor-pointer items-start rounded-md transition-[translate,scale,opacity] duration-200 hover:z-10 hover:-translate-y-1 hover:scale-110 hover:opacity-100 focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100 active:scale-100 disabled:cursor-default motion-reduce:transition-none ${r.day <= done ? "opacity-45" : ""}`}
-            style={{ left: x(r.day) }}>
-            {r.pack && (
-              <span className={`relative block ${waiting ? "road-bob" : ""}`} style={{ animationDelay: `${-i * 0.7}s` }}>
-                {waiting && big && <span aria-hidden="true" className="absolute -inset-x-6 -inset-y-4 road-halo rounded-full" style={{ animationDelay: `${-i * 0.7}s` }} />}
-                <PackArt name={r.pack.name} art={r.pack.art} finish={r.pack.finish} size="road" alive={waiting && (big || (live && r.day === marker))} delay={i * 1.3} />
-              </span>
-            )}
-          </button>
+            <button key={r.day} type="button" disabled={!r.pack} onClick={() => onOpen(r)} aria-label={t.mile(r.day, r.pack?.name ?? t.gone, r.day <= done)}
+              className={`absolute flex -translate-x-1/2 cursor-pointer items-start rounded-md transition-[translate,scale,opacity] duration-200 hover:z-10 hover:-translate-y-1 hover:scale-108 hover:opacity-100 focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100 active:scale-100 disabled:cursor-default motion-reduce:transition-none ${r.day <= done ? "opacity-45" : ""}`}
+              style={{ left: x(r.day), top: ROOM, width: caseW, height: caseH }}>
+              {r.pack && (
+                <span className={`relative block w-full ${waiting ? "road-bob" : ""}`} style={{ animationDelay: `${-i * 0.7}s` }}>
+                  {waiting && big && <span aria-hidden="true" className="absolute -inset-4 road-halo rounded-full" style={{ animationDelay: `${-i * 0.7}s` }} />}
+                  <PackArt name={r.pack.name} art={r.pack.art} finish={r.pack.finish} size="road" alive={waiting && (big || (live && r.day === marker))} delay={i * 1.3} />
+                </span>
+              )}
+            </button>
           );
         })}
       </div>
