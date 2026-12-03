@@ -271,6 +271,8 @@ export function PackOpening({ pack, onClose, onOpened }: { pack: InventoryPack; 
     import("../lib/packCase")
       .then(({ createPackCase }) => createPackCase(el, {
         name: pack.type.name,
+        art: pack.type.art,
+        finish: pack.type.finish,
         reduce,
         latchButtons: latchBtns.current,
         onLatch: (i, r) => onLatch(i, r),

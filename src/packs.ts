@@ -5,6 +5,7 @@ import { getPlayerOvr } from "./lib/cardKinds";
 import { rarityKeyOf } from "./lib/rarityBands";
 import type { TierBand } from "./lib/types";
 import { imgUrl, parse, playerFromRow } from "./rows";
+import { isDefaultFinish, parseFinish } from "./lib/packFinish";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 const bad = (error: string, status = 400, code?: string) => json({ error, code }, status);
@@ -13,7 +14,7 @@ const PACK_PLAYERS_MAX = 2000;
 /** Prefixo do pack de teste do admin: sempre no inventário, abre sem gastar e sem gravar nada. */
 export const TEST_PACK = "test:";
 
-type TypeRow = { id: string; name: string; art_key: string | null; cards: number; odds_json: string; rarity_json: string | null; players_json: string | null; teams_json: string };
+type TypeRow = { id: string; name: string; art_key: string | null; cards: number; odds_json: string; rarity_json: string | null; players_json: string | null; teams_json: string; finish_json?: string | null };
 
 function typeFromRow(r: TypeRow): PackType {
   const type: PackType = {
@@ -22,10 +23,11 @@ function typeFromRow(r: TypeRow): PackType {
   };
   const rarity = r.rarity_json ? parseRarityOdds(parse(r.rarity_json, null)) : null;
   const players = parse<unknown>(r.players_json, null);
-  return { ...type, ...(rarity ? { rarity } : {}), ...(Array.isArray(players) ? { players: players.filter((x): x is string => typeof x === "string") } : {}) };
+  const finish = r.finish_json ? parseFinish(parse(r.finish_json, null)) : null;
+  return { ...type, ...(finish ? { finish } : {}), ...(rarity ? { rarity } : {}), ...(Array.isArray(players) ? { players: players.filter((x): x is string => typeof x === "string") } : {}) };
 }
 
-const short = (t: PackType): InventoryPack["type"] => ({ id: t.id, name: t.name, ...(t.art ? { art: t.art } : {}) });
+export const short = (t: PackType): InventoryPack["type"] => ({ id: t.id, name: t.name, ...(t.art ? { art: t.art } : {}), ...(t.finish ? { finish: t.finish } : {}) });
 
 /** GET /api/packs: packs fechados do usuário; admin ganha também um pack de teste de cada tipo. */
 async function inventory(env: Env, userId: string, admin: boolean): Promise<Response> {
@@ -134,10 +136,14 @@ export async function packTypes(env: Env, request: Request, rest: string): Promi
   const art = b?.art;
   if (art !== undefined && art !== null && art !== "" && !(typeof art === "string" && /^\/img\/packs\/[\w.-]+$/.test(art))) return bad("arte inválida");
   const artKey = typeof art === "string" && art ? art.slice(5) : null;
+  // acabamento da maleta; sem ele (ou igual ao padrão), couro
+  const finish = b?.finish == null ? null : parseFinish(b.finish);
+  if (b?.finish != null && !finish) return bad("acabamento inválido");
   // 1 carta por pack por enquanto; o campo existe para crescer depois
-  await env.DB.prepare(`INSERT INTO pack_types (id, name, art_key, cards, odds_json, rarity_json, players_json, teams_json) VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+  await env.DB.prepare(`INSERT INTO pack_types (id, name, art_key, cards, odds_json, rarity_json, players_json, teams_json, finish_json) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET name = excluded.name, art_key = excluded.art_key, odds_json = excluded.odds_json, rarity_json = excluded.rarity_json,
-      players_json = excluded.players_json, teams_json = excluded.teams_json`)
-    .bind(id, name, artKey, JSON.stringify(odds), rarity ? JSON.stringify(rarity) : null, players ? JSON.stringify([...new Set(players)]) : null, JSON.stringify(teams)).run();
+      players_json = excluded.players_json, teams_json = excluded.teams_json, finish_json = excluded.finish_json`)
+    .bind(id, name, artKey, JSON.stringify(odds), rarity ? JSON.stringify(rarity) : null, players ? JSON.stringify([...new Set(players)]) : null, JSON.stringify(teams),
+      finish && !isDefaultFinish(finish) ? JSON.stringify(finish) : null).run();
   return json({ ok: true });
 }

@@ -17,6 +17,7 @@ import { ArtBank } from "./ArtBank";
 import { Icon } from "../components/Icon";
 import { Range } from "../components/Range";
 import { PackArt } from "../components/Pack";
+import { FINISH_LOOKS, FINISH_PRESETS, STAMP_MAX, resolveFinish, type PackFinish } from "../lib/packFinish";
 import { downloadBlob } from "../lib/cardImage";
 import { PACK_SOUNDS, hasPackFile, previewPackSound, renderPackSoundWav, type PackSoundId, type SoundHandle } from "../lib/packSounds";
 import { DEFAULT_PACK_ODDS, DEFAULT_RARITY_ODDS, PACK_KINDS, PACK_NAME_MAX, cardChances, chanceSummary, drawCard, packKind, packPool, type PackKind, type PackType, type RarityOf } from "../lib/packs";
@@ -871,6 +872,8 @@ function PacksForm() {
               </div>
             </div>
 
+            <FinishFields finish={d.finish} onChange={(finish) => set({ finish })} />
+
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-bold tracking-[0.18em] text-zinc-400 uppercase">
@@ -993,7 +996,7 @@ function PacksForm() {
 
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className={primary} disabled={busy || !valid || !d.name.trim() || !pool.length}
-                onClick={() => run(() => api.savePackType(d.id, { name: d.name.trim(), art: d.art, odds: d.odds, rarity: d.rarity, teams: d.teams, players: d.players }), `Pack "${d.name.trim()}" salvo!`, d.id)}>Salvar pack</button>
+                onClick={() => run(() => api.savePackType(d.id, { name: d.name.trim(), art: d.art, finish: d.finish, odds: d.odds, rarity: d.rarity, teams: d.teams, players: d.players }), `Pack "${d.name.trim()}" salvo!`, d.id)}>Salvar pack</button>
               {!pool.length && <span className="text-xs text-amber-300">Nenhuma carta pode sair: escolha cartas ou times.</span>}
               {types.some((t) => t.id === d.id) && (
                 <button type="button" className={danger} disabled={busy}
@@ -1007,10 +1010,51 @@ function PacksForm() {
       </div>
       {d && (
         <div className="flex flex-col items-center gap-3 lg:sticky lg:top-24">
-          <PackArt name={d.name || "Pack"} art={d.art} size="lg" />
+          <PackArt name={d.name || "Pack"} art={d.art} finish={d.finish} size="lg" />
           <span className="text-xs text-zinc-400">1 carta por pack</span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Acabamento da maleta: preset, cores do corpo, do metal e do papel, e o carimbo da etiqueta. */
+function FinishFields({ finish, onChange }: { finish?: PackFinish; onChange: (f: PackFinish) => void }) {
+  const f = resolveFinish(finish);
+  const cur: PackFinish = finish ?? { preset: "leather" };
+  const tuned = !!(cur.body || cur.metal || cur.paper);
+  const color = (k: "body" | "metal" | "paper", label: string) => (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-zinc-200/20 bg-zinc-900/60 py-1.5 pr-3 pl-1.5 text-xs font-bold tracking-wider text-zinc-300 uppercase focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-white hover:text-white">
+      <input type="color" value={f[k]} onChange={(e) => onChange({ ...cur, [k]: e.target.value === f.look[k] ? undefined : e.target.value })}
+        className="size-8 cursor-pointer rounded-lg border-0 bg-transparent p-0" />
+      {label}
+    </label>
+  );
+  return (
+    <div className="space-y-3">
+      <span className="text-[11px] font-bold tracking-[0.18em] text-zinc-400 uppercase">Acabamento da maleta</span>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Material da maleta">
+        {FINISH_PRESETS.map((p) => {
+          const look = FINISH_LOOKS[p];
+          return (
+            <button key={p} type="button" aria-pressed={f.preset === p} onClick={() => onChange({ preset: p, stamp: cur.stamp })}
+              className={`${filterChip(f.preset === p)} inline-flex items-center gap-2`}>
+              <span aria-hidden="true" className="size-3.5 rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)]" style={{ background: `linear-gradient(135deg, ${look.body} 55%, ${look.metal} 55%)` }} />
+              {look.label}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {color("body", "Corpo")}
+        {color("metal", "Metal")}
+        {color("paper", "Papel")}
+        <button type="button" className={`${ghost} min-h-11 sm:min-h-0`} disabled={!tuned} onClick={() => onChange({ preset: cur.preset, stamp: cur.stamp })}>Voltar às cores do preset</button>
+      </div>
+      <Field label={`Carimbo da etiqueta (opcional, até ${STAMP_MAX})`}>
+        <input className={input} value={cur.stamp ?? ""} maxLength={STAMP_MAX} placeholder="Ex.: Edição limitada"
+          onChange={(e) => onChange({ ...cur, stamp: e.target.value || undefined })} />
+      </Field>
     </div>
   );
 }

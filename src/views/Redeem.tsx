@@ -114,7 +114,7 @@ export function Redeem({ onOpenCard }: { onOpenCard: (id: string) => void }) {
                 <li key={p.id}>
                   <button type="button" onClick={() => setOpening(p)} aria-label={`${t.open}: ${p.type.name}${p.test ? ` (${t.testPack})` : ""}`}
                     className="group flex cursor-pointer flex-col items-center gap-2 rounded-2xl p-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-dl-text">
-                    <span className="transition group-hover:-translate-y-1 group-active:scale-95 motion-reduce:transition-none"><PackArt name={p.type.name} art={p.type.art} alive delay={i * 1.3} /></span>
+                    <span className="transition group-hover:-translate-y-1 group-active:scale-95 motion-reduce:transition-none"><PackArt name={p.type.name} art={p.type.art} finish={p.type.finish} alive delay={i * 1.3} /></span>
                     <span className="text-xs font-extrabold tracking-widest text-dl-text uppercase">{t.open}</span>
                     {p.test && <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] font-bold tracking-wider text-zinc-300 uppercase">{t.testPack}</span>}
                   </button>
