@@ -14,7 +14,7 @@ import { field, pageTitle, pill, primaryBtn, sectionTitle } from "../lib/ui";
 
 const S = strings({
   pt: {
-    title: "Enviar arte", tabs: "Seções do Enviar arte", tabSend: "Enviar arte", tabNeeded: "Cartas necessárias",
+    title: "Enviar arte",
     lead: "Mande sua arte para o banco de artes do Cardslock. Teste à vontade numa carta especial: só você vê a prévia, e nada aparece no site até ser usado.",
     image: "Arte", pick: "Escolher imagem", change: "Trocar imagem", single: "Imagem única", split: "Fundo e personagem separados",
     splitHint: "Separados, eles ganham efeito paralaxe: o personagem se mexe na frente do fundo quando a carta inclina. Passe o mouse (ou o dedo) na prévia para ver.",
@@ -35,7 +35,7 @@ const S = strings({
     errors: { consent: "Marque as duas confirmações.", credit: "Confira o nome e o link do crédito: o link é obrigatório.", image: "A imagem precisa ser PNG, JPG ou WebP de até 5 MB.", limit: `Você já tem ${ART_PENDING_MAX} artes em análise ou recusadas. Apague uma recusada para enviar outra.`, login: "Entre para enviar artes.", failed: "Não foi possível enviar agora." },
   },
   en: {
-    title: "Submit art", tabs: "Submit art sections", tabSend: "Submit art", tabNeeded: "Cards needed",
+    title: "Submit art",
     lead: "Send your art to the Cardslock art bank. Test it freely on a special card: only you see the preview, and nothing shows on the site until it is used.",
     image: "Art", pick: "Choose image", change: "Change image", single: "Single image", split: "Background and character apart",
     splitHint: "Apart, they get a parallax effect: the character moves in front of the background as the card tilts. Hover (or drag a finger over) the preview to see it.",
@@ -56,7 +56,7 @@ const S = strings({
     errors: { consent: "Check both confirmations.", credit: "Check the credit name and link: the link is required.", image: "The image must be PNG, JPG or WebP up to 5 MB.", limit: `You already have ${ART_PENDING_MAX} pieces under review or declined. Delete a declined one to submit another.`, login: "Sign in to submit art.", failed: "Could not submit right now." },
   },
   es: {
-    title: "Enviar arte", tabs: "Secciones de Enviar arte", tabSend: "Enviar arte", tabNeeded: "Cartas necesarias",
+    title: "Enviar arte",
     lead: "Manda tu arte al banco de artes de Cardslock. Pruébala libremente en una carta especial: solo tú ves la vista previa y nada aparece en el sitio hasta que se use.",
     image: "Arte", pick: "Elegir imagen", change: "Cambiar imagen", single: "Imagen única", split: "Fondo y personaje por separado",
     splitHint: "Por separado, tienen efecto paralaje: el personaje se mueve delante del fondo cuando la carta se inclina. Pasa el mouse (o el dedo) por la vista previa para verlo.",
@@ -153,8 +153,6 @@ export function ArtSubmit() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
   const [mine, setMine] = useState<ArtSubmission[]>();
   const ids = { card: useId(), credit: useId(), link: useId() };
-  // abas: enviar e cartas necessárias. O formulário fica montado (escondido) para não perder a imagem escolhida ao trocar
-  const [view, setView] = useState<"send" | "needed">("send");
 
   const load = () => fetch(ART_SUBMISSIONS_PATH).then((r) => (r.ok ? r.json() as Promise<ArtSubmission[]> : [])).then((list: ArtSubmission[]) => setMine(list), () => setMine([]));
   useEffect(() => { void load(); }, []);
@@ -205,18 +203,14 @@ export function ArtSubmit() {
 
   return (
     <section className="flex flex-col gap-10" aria-labelledby="art-title">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
         <h1 id="art-title" className={pageTitle}>{t.title}</h1>
-        <div role="group" aria-label={t.tabs} className="flex flex-wrap gap-2">
-          <button type="button" aria-pressed={view === "send"} onClick={() => setView("send")} className={pill(view === "send")}>{t.tabSend}</button>
-          <button type="button" aria-pressed={view === "needed"} onClick={() => setView("needed")} className={pill(view === "needed")}>{t.tabNeeded}</button>
-        </div>
-        {view === "send" && <p className="max-w-2xl text-sm text-zinc-200">{t.lead}</p>}
+        <p className="max-w-2xl text-sm text-zinc-200">{t.lead}</p>
       </div>
 
-      {view === "needed" && <NeededHeroes onSend={() => setView("send")} />}
+      <NeededHeroes />
 
-      <form onSubmit={submit} hidden={view !== "send"} className="flex flex-col gap-8 lg:flex-row lg:items-start">
+      <form onSubmit={submit} className="flex flex-col gap-8 lg:flex-row lg:items-start">
         <div className="flex justify-center lg:sticky lg:top-28 lg:w-80 lg:shrink-0">
           {player && bg.url
             ? <Card player={previewCard(player, { ...layout, fg: fg.url ? layout.fg : undefined }, bg.url, fg.url, credit.name.trim() ? { name: credit.name.trim() } : undefined)} />
@@ -314,7 +308,7 @@ export function ArtSubmit() {
         </div>
       </form>
 
-      {view === "send" && <MySubmissions list={mine} cards={cards} onRemove={remove} />}
+      <MySubmissions list={mine} cards={cards} onRemove={remove} />
     </section>
   );
 }
