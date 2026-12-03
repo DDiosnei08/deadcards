@@ -1,7 +1,7 @@
 import { SELF, env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { login } from "../helpers/fixtures";
-import { DAILY_CLAIM_PATH, DAILY_PATH, DAILY_REWARDS_PATH, dayKey, previousDay, type DailyClaim, type DailyStatus } from "../../src/lib/daily";
+import { DAILY_CLAIM_PATH, DAILY_PATH, DAILY_REWARDS_PATH, dayKey, fuzzyChance, previousDay, type DailyClaim, type DailyStatus } from "../../src/lib/daily";
 
 const ADMIN = "190835130";
 const req = (cookie: string | undefined, path: string, method = "GET", body?: unknown) =>
@@ -34,6 +34,19 @@ describe("Resgate diário", () => {
     expect(dayKey(Date.UTC(2026, 0, 2, 2, 59))).toBe("2026-01-01");
     expect(dayKey(Date.UTC(2026, 0, 2, 3, 0))).toBe("2026-01-02");
     expect(previousDay(Date.UTC(2026, 2, 1, 12))).toBe("2026-02-28");
+  });
+
+  it("chance em faixa: sempre verdade, sem o número exato", () => {
+    const say = (p: number) => { const f = fuzzyChance(p); return f.n === 0 ? "nunca" : `${f.more ? ">" : "<"}${f.n}`; };
+    expect([0, 1, 2, 3, 5, 8, 9.9, 10, 15, 20, 30, 51, 100].map(say)).toEqual(["nunca", "<2", "<5", "<5", "<10", "<10", "<10", ">5", ">10", ">10", ">20", ">50", ">50"]);
+  });
+
+  it("cada marco traz as chances de especial e de Eternus do pack", async () => {
+    await setRewards([{ day: 3, packTypeId: "pack-semanal" }]);
+    const s = (await (await req(undefined, DAILY_PATH)).json()) as DailyStatus;
+    const t = await env.DB.prepare("SELECT odds_json, rarity_json FROM pack_types WHERE id = 'pack-semanal'").first<{ odds_json: string; rarity_json: string | null }>();
+    const rarity = t!.rarity_json ? (JSON.parse(t!.rarity_json) as { eternus: number }) : null;
+    expect(s.rewards[0].odds).toEqual({ special: (JSON.parse(t!.odds_json) as { special: number }).special, ...(rarity ? { eternus: rarity.eternus } : {}) });
   });
 
   it("sem marcos fica desligado", async () => {

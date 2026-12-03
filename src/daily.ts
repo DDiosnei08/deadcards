@@ -23,12 +23,18 @@ async function status(env: Env, userId: string | null, rewards: DailyReward[], n
   const types = ids.length
     ? (await env.DB.prepare(`SELECT * FROM pack_types WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<TypeRow>()).results
     : [];
-  const byId = new Map(types.map((r) => [r.id, short(typeFromRow(r))]));
+  const byId = new Map(types.map((r) => {
+    const t = typeFromRow(r);
+    return [r.id, { pack: short(t), odds: { special: t.odds.special, ...(t.rarity ? { eternus: t.rarity.eternus } : {}) } }];
+  }));
   const length = cycleLength(rewards);
   const row = userId ? await streakOf(env, userId) : null;
   return {
     length,
-    rewards: rewards.map((r) => ({ day: r.day, packTypeId: r.packTypeId, pack: byId.get(r.packTypeId) ?? null })),
+    rewards: rewards.map((r) => {
+      const found = byId.get(r.packTypeId);
+      return { day: r.day, packTypeId: r.packTypeId, pack: found?.pack ?? null, ...(found ? { odds: found.odds } : {}) };
+    }),
     me: userId ? dailyMe(row, length, now) : null,
   };
 }

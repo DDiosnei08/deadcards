@@ -60,7 +60,19 @@ export type DailyMe = {
   lost: number;
 };
 
-export type DailyMilestone = { day: number; packTypeId: string; pack: InventoryPack["type"] | null };
+/** Chances do pack em % pela configuração (por carta): carta especial e, se o pack pesa raridade, Eternus. */
+export type DailyOdds = { special: number; eternus?: number };
+export type DailyMilestone = { day: number; packTypeId: string; pack: InventoryPack["type"] | null; odds?: DailyOdds };
+
+/**
+ * Chance em faixa, sem o número exato: abaixo de 10% vira "menos de 2/5/10%", de 10% em diante "mais de 5/10/20/50%".
+ * Sempre verdade para o valor configurado. `n: 0` = não sai nunca.
+ */
+export function fuzzyChance(p: number): { more: boolean; n: number } {
+  if (p <= 0) return { more: false, n: 0 };
+  if (p < 10) return { more: false, n: [2, 5, 10].find((n) => p < n)! };
+  return { more: true, n: [50, 20, 10, 5].find((n) => p > n)! };
+}
 export type DailyStatus = { length: number; rewards: DailyMilestone[]; me: DailyMe | null };
 export type DailyClaim = { status: DailyStatus; day: number; pack: InventoryPack | null };
 
