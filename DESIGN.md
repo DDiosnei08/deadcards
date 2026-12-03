@@ -67,6 +67,7 @@ Fonte do design system: `src/index.css` (tokens `@theme`, `noir-glass`, `noir-gl
 - 2026-12-03 — Resgate diário sem perdão de falta e sem nada à venda (nem recuperar sequência) — sequência é hábito, não pressão; "Packs são grátis e nunca serão vendidos" aparece na própria faixa.
 - 2026-12-03 — Aviso de última chance em tom calmo, sem cronômetro nem cor de alarme — urgência artificial puxa o site para o lado de cassino.
 - 2026-12-03 — Conquistas de sequência contam pelo recorde, não pela sequência atual — quebrar a sequência não tira o que a pessoa já conquistou.
+- 2026-12-03 — Trilha do resgate diário vira uma estrada de maletas (um ponto por dia, a maleta de verdade em cada marco; no celular rola de lado e abre no "hoje") — a barra lisa não deixava contar os dias nem ver o que cada marco dá; escolhida entre grade, próximo trecho e trilha.
 
 ## Perguntas abertas
 - Celular fraco aguenta a maleta 3D? Hoje ela cai para 1x pixel e sem bloom quando os primeiros quadros passam de 25 ms; falta testar num aparelho real.
