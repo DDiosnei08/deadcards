@@ -6,6 +6,7 @@ import { ArtistAdminPanel, ArtistShowcase } from "../components/ArtistArea";
 import { Card } from "../components/Card";
 import { CardExportButton } from "../components/CardExportButton";
 import { Icon } from "../components/Icon";
+import { StreakFlame } from "../components/StreakFlame";
 import { Range } from "../components/Range";
 import { POSITIONS, STAT_KEYS, calculateOVR, getPlayerOvr, teamOf, useLabel } from "../lib/cards";
 import { useData } from "../lib/data";
@@ -163,7 +164,7 @@ export function Profile({ userId, onOpenCard, onRedeem, onArtist }: { userId: st
         {/* medalha discreta da sequência do resgate diário; some quando a sequência quebra */}
         {(profile.streak?.current ?? 0) >= STREAK_BADGE_MIN && (
           <p className="flex items-center gap-1.5 text-lg font-bold text-zinc-200 tabular-nums" title={t.streakHint}>
-            <Icon name="flame" className="size-5 text-area" />
+            <StreakFlame days={profile.streak!.current} />
             {t.streak(profile.streak!.current)}
           </p>
         )}

@@ -633,3 +633,28 @@ html:has(dialog[open]) {
   overflow: hidden;
   scrollbar-gutter: stable;
 }
+
+/* foguinho de 7+ dias de sequência: a chama tremula e o miolo pulsa (só transform/opacity) */
+@utility streak-flame {
+  transform-origin: 50% 90%;
+  animation: streak-flicker 1.6s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@utility streak-core {
+  animation: streak-glow 0.9s ease-in-out infinite alternate;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes streak-flicker {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  25% { transform: scale(0.96, 1.06) rotate(-2deg); }
+  50% { transform: scale(1.03, 0.97) rotate(1.5deg); }
+  75% { transform: scale(0.98, 1.04) rotate(-1deg); }
+}
+@keyframes streak-glow {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
