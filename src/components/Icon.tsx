@@ -4,6 +4,7 @@ const PATHS = {
   "chevron-up": "m6 15 6-6 6 6",
   "chevron-right": "m9 5 7 7-7 7",
   "chevron-left": "m15 5-7 7 7 7",
+  sidebar: "M4 5h16v14H4zM9 5v14",
   "arrow-down": "M12 5v14m-6-6 6 6 6-6",
   check: "m5 12 5 5 9-10",
   flame: "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1.1 2.6 2.3 2.8C11 8.5 11 6 12 3z",

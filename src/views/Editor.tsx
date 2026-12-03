@@ -11,7 +11,7 @@ import { Card } from "../components/Card";
 import { TeamLogo } from "../components/TeamLogo";
 import { TournamentLogo } from "../components/TournamentLogo";
 import { dateOf, dayKey, dayOf, groupByDay, monthCells, sameDay, weekdayNames, type Day } from "../lib/calendar";
-import { arrowBtn } from "../lib/ui";
+import { arrowBtn, primaryBtn } from "../lib/ui";
 import { HoldButton } from "../components/HoldButton";
 import { ArtBank } from "./ArtBank";
 import { Icon } from "../components/Icon";
@@ -37,6 +37,36 @@ const SECTIONS = [
   { id: "sounds", label: "Sons" },
 ] as const;
 type Section = (typeof SECTIONS)[number]["id"];
+/** Seções agrupadas por assunto na barra lateral. */
+const GROUPS: { name: string; items: Section[] }[] = [
+  { name: "Cartas", items: ["card", "heroes", "teams", "universal"] },
+  { name: "Packs e prêmios", items: ["packs", "codes", "daily"] },
+  { name: "Comunidade", items: ["art"] },
+  { name: "Site", items: ["look", "calendar", "sounds"] },
+];
+const SIDE_KEY = "deadcards:editor-side";
+const sectionLabel = (id: Section) => SECTIONS.find((s) => s.id === id)!.label;
+const iconBtn = "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-100/10 sm:size-9";
+
+/** Lista das seções em grupos. `pill`: layoutId do destaque, um por lista montada. */
+function SectionNav({ section, onPick, pill }: { section: Section; onPick: (s: Section) => void; pill: string }) {
+  return (
+    <nav aria-label="Seções do Editor" className="flex flex-col gap-5">
+      {GROUPS.map((g) => (
+        <div key={g.name} className="flex flex-col gap-0.5">
+          <h3 className="px-3 pb-1 text-[10px] font-bold tracking-[0.2em] text-zinc-500 uppercase">{g.name}</h3>
+          {g.items.map((id) => (
+            <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => onPick(id)}
+              className={`relative flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-left text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 sm:min-h-9 ${section === id ? "text-zinc-950" : "text-zinc-300 hover:bg-zinc-100/5 hover:text-white active:bg-zinc-100/10"}`}>
+              {section === id && <motion.span layoutId={pill} className="absolute inset-0 rounded-lg bg-zinc-100" transition={{ type: "spring", stiffness: 380, damping: 30 }} />}
+              <span className="relative">{sectionLabel(id)}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
 
 const input = "w-full rounded-xl bg-zinc-950/80 border border-zinc-200/20 focus:border-zinc-200/70 px-3.5 py-2.5 text-sm text-zinc-100 focus:outline-none";
 const btn = "px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed";
@@ -107,6 +137,14 @@ export function Editor({ editId, onEditId }: { editId: string | null; onEditId: 
   const [section, setSection] = useState<Section>("card");
   const [prevEditId, setPrevEditId] = useState(editId);
   const [versionOf, setVersionOf] = useState<string | null>(null);
+  // barra lateral aberta ou recolhida (lembrada entre visitas); no celular, o menu de seções abre e fecha
+  const [side, setSide] = useState(() => { try { return localStorage.getItem(SIDE_KEY) !== "0"; } catch { return true; } });
+  const [menu, setMenu] = useState(false);
+  const toggleSide = () => setSide((v) => {
+    try { localStorage.setItem(SIDE_KEY, v ? "0" : "1"); } catch { /* sem localStorage: só não lembra */ }
+    return !v;
+  });
+  const go = (id: Section) => { setSection(id); setMenu(false); };
   if (editId !== prevEditId) {
     setPrevEditId(editId);
     if (editId) {
@@ -123,15 +161,32 @@ export function Editor({ editId, onEditId }: { editId: string | null; onEditId: 
     onEditId(null);
   };
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
-        {SECTIONS.map((s) => (
-          <button key={s.id} type="button" onClick={() => setSection(s.id)} className={`relative cursor-pointer rounded-xl border px-4 py-2 text-xs font-bold tracking-wider uppercase ${section === s.id ? "border-white text-zinc-950" : "border-zinc-200/15 bg-zinc-900/60 text-zinc-300 hover:text-white"}`}>
-            {section === s.id && <motion.span layoutId="editor-pill" className="absolute inset-0 rounded-xl bg-zinc-100" transition={{ type: "spring", stiffness: 380, damping: 30 }} />}
-            <span className="relative">{s.label}</span>
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+      {/* do lg em diante: barra lateral com as seções em grupos; recolhe como no app do Claude */}
+      {side && (
+        <aside className="hidden w-52 shrink-0 flex-col gap-3 lg:sticky lg:top-24 lg:flex">
+          <button type="button" onClick={toggleSide} aria-expanded="true" aria-label="Recolher menu" title="Recolher menu" className={iconBtn}>
+            <Icon name="sidebar" className="size-5" />
           </button>
-        ))}
-      </div>
+          <SectionNav section={section} onPick={go} pill="editor-pill-side" />
+        </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <div className={`flex items-center gap-3 ${side ? "lg:hidden" : ""}`}>
+          {!side && (
+            <button type="button" onClick={toggleSide} aria-expanded="false" aria-label="Abrir menu" title="Abrir menu" className={`${iconBtn} hidden lg:flex`}>
+              <Icon name="sidebar" className="size-5" />
+            </button>
+          )}
+          {!side && <h2 className="hidden font-display text-lg font-extrabold tracking-widest text-zinc-100 uppercase lg:block">{sectionLabel(section)}</h2>}
+          {/* celular e tablet: a seção atual num botão que abre a lista */}
+          <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu}
+            className="flex min-h-12 flex-1 cursor-pointer items-center justify-between gap-3 rounded-xl bg-zinc-900/70 px-4 text-left font-bold text-zinc-100 transition-colors hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-800 lg:hidden">
+            <span className="flex items-baseline gap-2"><span className="text-[10px] tracking-[0.2em] text-zinc-500 uppercase">Seção</span>{sectionLabel(section)}</span>
+            <Icon name="chevron-down" className={`size-5 text-zinc-400 transition-transform duration-200 ${menu ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+        {menu && <div className="noir-glass-strong rounded-2xl p-3 lg:hidden"><SectionNav section={section} onPick={go} pill="editor-pill-menu" /></div>}
       <AnimatePresence mode="wait">
         <motion.div key={section} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.22 }}>
           {section === "card" && <PlayerForm key={editId ?? (versionOf ? `new:${versionOf}` : "new")} editId={editId} onEditId={pick} versionOf={versionOf} onNewVersion={newVersion} />}
@@ -147,6 +202,7 @@ export function Editor({ editId, onEditId }: { editId: string | null; onEditId: 
           {section === "art" && <ArtBank />}
         </motion.div>
       </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -806,6 +862,11 @@ function PacksForm() {
   const { players, teams, settings } = useData();
   const [types, setTypes] = useState<PackType[]>([]);
   const [d, setD] = useState<PackType | null>(null);
+  // dia de cada pack na jornada do resgate diário: a lista vai na ordem da escada
+  const [journey, setJourney] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    api.daily().then((s) => setJourney(new Map([...s.rewards].reverse().map((r) => [r.packTypeId, r.day])))).catch(() => {});
+  }, []);
   const picker = useRef<HTMLDialogElement>(null);
   const [sim, setSim] = useState<{ kind: Record<PackKind, number>; rarity: Record<RarityKey, number>; top: [string, number][] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -852,15 +913,10 @@ function PacksForm() {
   };
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:gap-8">
+    <PackList types={types} journey={journey} current={d} onPick={(t) => { setD(editable(t)); setSim(null); }} onNew={() => { setD(blank()); setSim(null); }} />
+    <div className="grid min-w-0 flex-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center gap-2">
-          {types.map((t) => (
-            <button key={t.id} type="button" aria-pressed={d?.id === t.id} onClick={() => { setD(editable(t)); setSim(null); }}
-              className={`${chip} ${d?.id === t.id ? "bg-zinc-100 text-zinc-950" : "border border-zinc-200/20 bg-zinc-900/60 text-zinc-300 hover:text-white"}`}>{t.name}</button>
-          ))}
-          <button type="button" onClick={() => { setD(blank()); setSim(null); }} className={`${chip} border border-zinc-200/20 bg-zinc-900/60 text-zinc-300 hover:text-white`}>+ Novo pack</button>
-        </div>
 
         {d && (
           <>
@@ -1018,6 +1074,49 @@ function PacksForm() {
         </div>
       )}
     </div>
+    </div>
+  );
+}
+
+/**
+ * Packs do Editor: os da jornada do resgate diário na ordem da escada (com o dia), depois os de fora.
+ * Do xl em diante é uma coluna fixa; abaixo, o pack escolhido num botão que abre a lista.
+ */
+function PackList({ types, journey, current, onPick, onNew }: { types: PackType[]; journey: Map<string, number>; current: PackType | null; onPick: (t: PackType) => void; onNew: () => void }) {
+  const [open, setOpen] = useState(false);
+  const inJourney = types.filter((t) => journey.has(t.id)).sort((a, b) => journey.get(a.id)! - journey.get(b.id)!);
+  const others = types.filter((t) => !journey.has(t.id)).sort((a, b) => a.name.localeCompare(b.name, "pt"));
+  const isNew = !!current && !types.some((t) => t.id === current.id);
+  const row = (t: PackType) => (
+    <button key={t.id} type="button" aria-current={current?.id === t.id ? "true" : undefined} onClick={() => { onPick(t); setOpen(false); }}
+      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl py-1 pr-3 pl-1.5 text-left text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 ${current?.id === t.id ? "bg-zinc-100/10 text-white shadow-[inset_0_0_0_1.5px_rgb(244_244_245)]" : "text-zinc-300 hover:bg-zinc-100/5 hover:text-white active:bg-zinc-100/10"}`}>
+      <span aria-hidden="true" className="w-12 shrink-0"><PackArt name={t.name} art={t.art} finish={t.finish} size="road" /></span>
+      <span className="min-w-0 flex-1 truncate">{t.name}</span>
+      {journey.has(t.id) && <span className="shrink-0 text-[11px] text-zinc-500 tabular-nums">dia {journey.get(t.id)}</span>}
+    </button>
+  );
+  const heading = (text: string) => <h3 className="px-2 pt-2 text-[10px] font-bold tracking-[0.2em] text-zinc-500 uppercase">{text}</h3>;
+  const list = (
+    <div className="flex flex-col gap-1">
+      <button type="button" onClick={() => { onNew(); setOpen(false); }} className={`${primaryBtn} mb-2 gap-2`}><Icon name="x" className="size-4 rotate-45" />Novo pack</button>
+      {inJourney.length > 0 && <>{heading("Jornada · em ordem de força")}{inJourney.map(row)}</>}
+      {others.length > 0 && <>{heading(inJourney.length ? "Fora da jornada" : "Packs")}{others.map(row)}</>}
+    </div>
+  );
+  return (
+    <>
+      <div className="hidden w-64 shrink-0 xl:sticky xl:top-24 xl:block">{list}</div>
+      <div className="flex flex-col gap-2 xl:hidden">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+          className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl bg-zinc-900/70 py-1.5 pr-4 pl-2 text-left font-bold text-zinc-100 transition-colors hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-800">
+          {current && <span aria-hidden="true" className="w-14 shrink-0"><PackArt name={current.name} art={current.art} finish={current.finish} size="road" /></span>}
+          <span className="min-w-0 flex-1 truncate">{current ? (isNew ? `${current.name} (novo)` : current.name) : "Escolha um pack"}</span>
+          {current && journey.has(current.id) && <span className="text-xs text-zinc-500 tabular-nums">dia {journey.get(current.id)}</span>}
+          <Icon name="chevron-down" className={`size-5 shrink-0 text-zinc-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open && <div className="noir-glass-strong rounded-2xl p-2">{list}</div>}
+      </div>
+    </>
   );
 }
 
