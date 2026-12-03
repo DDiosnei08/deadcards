@@ -6,6 +6,7 @@ import { rarityKeyOf } from "./lib/rarityBands";
 import type { TierBand } from "./lib/types";
 import { imgUrl, parse, playerFromRow } from "./rows";
 import { isDefaultFinish, parseFinish } from "./lib/packFinish";
+import { dailyRewards } from "./daily";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 const bad = (error: string, status = 400, code?: string) => json({ error, code }, status);
@@ -14,9 +15,9 @@ const PACK_PLAYERS_MAX = 2000;
 /** Prefixo do pack de teste do admin: sempre no inventário, abre sem gastar e sem gravar nada. */
 export const TEST_PACK = "test:";
 
-type TypeRow = { id: string; name: string; art_key: string | null; cards: number; odds_json: string; rarity_json: string | null; players_json: string | null; teams_json: string; finish_json?: string | null };
+export type TypeRow = { id: string; name: string; art_key: string | null; cards: number; odds_json: string; rarity_json: string | null; players_json: string | null; teams_json: string; finish_json?: string | null };
 
-function typeFromRow(r: TypeRow): PackType {
+export function typeFromRow(r: TypeRow): PackType {
   const type: PackType = {
     id: r.id, name: r.name, ...(r.art_key ? { art: imgUrl(r.art_key) } : {}), cards: r.cards,
     odds: parseOdds(parse(r.odds_json, null)) ?? DEFAULT_PACK_ODDS, teams: parse<string[]>(r.teams_json, []),
@@ -116,6 +117,7 @@ export async function packTypes(env: Env, request: Request, rest: string): Promi
   if (request.method === "DELETE") {
     const used = await env.DB.prepare("SELECT 1 FROM user_packs WHERE pack_type_id = ? UNION ALL SELECT 1 FROM redeem_codes WHERE pack_type_id = ? LIMIT 1").bind(id, id).first();
     if (used) return bad("esse pack já tem códigos ou foi resgatado; não dá para apagar", 409, "in_use");
+    if ((await dailyRewards(env)).some((r) => r.packTypeId === id)) return bad("esse pack é prêmio do resgate diário; tire ele de lá antes", 409, "in_daily");
     await env.DB.prepare("DELETE FROM pack_types WHERE id = ?").bind(id).run();
     return json({ ok: true });
   }

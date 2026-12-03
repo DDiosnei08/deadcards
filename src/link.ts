@@ -98,6 +98,8 @@ export async function accountLink(env: Env, request: Request, step: string): Pro
     // um pack por código por pessoa: o repetido fica na conta apagada e some com ela
     env.DB.prepare("UPDATE OR IGNORE user_packs SET user_id = ?1 WHERE user_id = ?2").bind(target, source),
     env.DB.prepare("UPDATE pack_openings SET user_id = ?1 WHERE user_id = ?2").bind(target, source),
+    // resgate diário: fica a sequência da conta que continua; a da outra só vem se ela não tiver nenhuma
+    env.DB.prepare("UPDATE OR IGNORE daily_streaks SET user_id = ?1 WHERE user_id = ?2").bind(target, source),
     // artista: o selo, as cartas com a arte e as curtidas dadas e recebidas vêm junto (o que repete fica e some com a conta apagada)
     env.DB.prepare("INSERT OR IGNORE INTO artists (user_id, created_at) SELECT ?1, created_at FROM artists WHERE user_id = ?2").bind(target, source),
     env.DB.prepare("UPDATE card_artists SET user_id = ?1 WHERE user_id = ?2").bind(target, source),
