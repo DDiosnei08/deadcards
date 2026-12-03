@@ -361,6 +361,31 @@
   }
 }
 
+/* trilha do resgate: maleta à espera flutua de leve; nos dois últimos marcos, um halo quente pulsa atrás */
+@utility road-bob {
+  animation: road-bob 3.2s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@utility road-halo {
+  background: radial-gradient(closest-side, rgb(255 205 120 / 0.75) 45%, rgb(255 160 60 / 0.3) 72%, transparent);
+  filter: blur(4px);
+  animation: road-halo 2.4s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+@keyframes road-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes road-halo {
+  0%, 100% { opacity: 0.35; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
 @keyframes pack-rattle {
   0%, 58%, 100% { transform: none; }
   61% { transform: translateY(-3%) rotate(-2.5deg); }

@@ -1,18 +1,18 @@
 import type { CSSProperties } from "react";
 import { STAMP_INK, resolveFinish, type PackFinish } from "../lib/packFinish";
 
-const WIDTH = { "2xs": "w-16", xs: "w-24", sm: "w-36", md: "w-56", lg: "w-80" } as const;
+const WIDTH = { road: "w-24", xs: "w-24", sm: "w-36", md: "w-56", lg: "w-80" } as const;
 
 /**
  * Pack fechado: a mesma maleta da abertura vista de frente, com a etiqueta de papel e o nome do pack.
  * Tudo é medido em `cqw` (largura da maleta), então o desenho escala junto com o tamanho.
  * A arte enviada no Editor, se houver, vira o fundo da etiqueta; `finish` muda material, cores e carimbo.
  * `alive`: de tempos em tempos a maleta chacoalha e vaza luz pela fresta, como se algo quisesse sair;
- * `delay` (s) desencontra várias maletas lado a lado. Em `2xs` (a trilha do resgate) a maleta vai sem etiqueta: o texto não caberia e papel vazio fica feio.
+ * `delay` (s) desencontra várias maletas lado a lado. Em `road` (a trilha do resgate) a maleta vai sem etiqueta: o texto não caberia e papel vazio fica feio.
  */
 export function PackArt({ name, art, finish, size = "md", alive = false, delay = 0 }: { name: string; art?: string; finish?: PackFinish; size?: keyof typeof WIDTH; alive?: boolean; delay?: number }) {
   const f = resolveFinish(finish);
-  const tiny = size === "2xs";
+  const tiny = size === "road";
   const vars = {
     "--pack-body": f.body,
     "--pack-metal": f.metal,

@@ -326,8 +326,8 @@ function NextLine({ m, inDays }: { m: DailyMilestone; inDays: number }) {
   );
 }
 
-const ROAD_PAD = 36; // margem das pontas: metade da maleta, para a do dia 1 e a do último dia não cortarem
-const ROAD_CASE = 64; // largura da maleta 2xs (w-16)
+const ROAD_PAD = 56; // margem das pontas: metade da maleta e folga do destaque, para a do dia 1 e a do último dia não cortarem
+const ROAD_CASE = 96; // largura da maleta da trilha (w-24)
 
 /**
  * Trilha de maletas: um ponto por dia do ciclo e a maleta de verdade em cada dia de pack.
@@ -357,29 +357,39 @@ function Road({ length, done, marker, live, rewards, onOpen }: { length: number;
   }, [marker, step]);
 
   return (
-    <div ref={wrap} className="scrollbar-thin overflow-x-auto overscroll-x-contain pt-2 pb-1">
-      <div className="relative h-22" style={{ width: full }}>
+    <div ref={wrap} className="scrollbar-thin overflow-x-auto overscroll-x-contain pt-6 pb-1">
+      <div className="relative h-27" style={{ width: full }}>
         <div aria-hidden="true">
-          <div className="absolute inset-x-0 top-14 h-1 rounded-full bg-zinc-800" />
-          {done > 0 && <div className="absolute top-14 left-0 h-1 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ width: x(done) }} />}
+          <div className="absolute inset-x-0 top-19 h-1 rounded-full bg-zinc-800" />
+          {done > 0 && <div className="absolute top-19 left-0 h-1 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ width: x(done) }} />}
           {Array.from({ length }, (_, i) => i + 1).map((d) => d === marker ? (
-            <span key={d} className="absolute top-[49px] size-4.5 -translate-x-1/2 rounded-full bg-dl-black ring-3 ring-area" style={{ left: x(d) }} />
+            <span key={d} className="absolute top-[69px] size-4.5 -translate-x-1/2 rounded-full bg-dl-black ring-3 ring-area" style={{ left: x(d) }} />
           ) : (
-            <span key={d} className={`absolute top-[52px] size-3 -translate-x-1/2 rounded-full ${d <= done ? "bg-area" : "bg-zinc-700"}`} style={{ left: x(d) }} />
+            <span key={d} className={`absolute top-[72px] size-3 -translate-x-1/2 rounded-full ${d <= done ? "bg-area" : "bg-zinc-700"}`} style={{ left: x(d) }} />
           ))}
           {rewards.map((r) => r.day !== marker && (
-            <span key={r.day} className={`absolute top-18 -translate-x-1/2 text-[10px] font-bold whitespace-nowrap tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`} style={{ left: x(r.day) }}>{t.dayN(r.day)}</span>
+            <span key={r.day} className={`absolute top-23 -translate-x-1/2 text-[10px] font-bold whitespace-nowrap tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`} style={{ left: x(r.day) }}>{t.dayN(r.day)}</span>
           ))}
-          {marker > 0 && <span className="absolute top-18 -translate-x-1/2 text-[10px] font-extrabold tracking-widest whitespace-nowrap text-area uppercase" style={{ left: x(marker) }}>{t.here}</span>}
+          {marker > 0 && <span className="absolute top-23 -translate-x-1/2 text-[10px] font-extrabold tracking-widest whitespace-nowrap text-area uppercase" style={{ left: x(marker) }}>{t.here}</span>}
         </div>
         {/* maletas: passar o mouse destaca, clicar abre grande com as chances */}
-        {rewards.map((r) => (
+        {rewards.map((r, i) => {
+          // as duas últimas são os prêmios grandes do ciclo: brilham e chacoalham; as outras só flutuam de leve
+          const big = i >= rewards.length - 2;
+          const waiting = r.day > done;
+          return (
           <button key={r.day} type="button" disabled={!r.pack} onClick={() => onOpen(r)} aria-label={t.mile(r.day, r.pack?.name ?? t.gone, r.day <= done)}
-            className={`absolute top-0 flex h-11 w-16 -translate-x-1/2 cursor-pointer items-start rounded-md transition-[translate,scale,opacity] duration-200 hover:z-10 hover:-translate-y-1 hover:scale-110 hover:opacity-100 focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100 active:scale-100 disabled:cursor-default motion-reduce:transition-none ${r.day <= done ? "opacity-45" : ""}`}
+            className={`absolute top-0 flex h-16 w-24 -translate-x-1/2 cursor-pointer items-start rounded-md transition-[translate,scale,opacity] duration-200 hover:z-10 hover:-translate-y-1 hover:scale-110 hover:opacity-100 focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100 active:scale-100 disabled:cursor-default motion-reduce:transition-none ${r.day <= done ? "opacity-45" : ""}`}
             style={{ left: x(r.day) }}>
-            {r.pack && <PackArt name={r.pack.name} art={r.pack.art} finish={r.pack.finish} size="2xs" alive={live && r.day === marker} />}
+            {r.pack && (
+              <span className={`relative block ${waiting ? "road-bob" : ""}`} style={{ animationDelay: `${-i * 0.7}s` }}>
+                {waiting && big && <span aria-hidden="true" className="absolute -inset-x-6 -inset-y-4 road-halo rounded-full" style={{ animationDelay: `${-i * 0.7}s` }} />}
+                <PackArt name={r.pack.name} art={r.pack.art} finish={r.pack.finish} size="road" alive={waiting && (big || (live && r.day === marker))} delay={i * 1.3} />
+              </span>
+            )}
           </button>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
