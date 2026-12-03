@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { areaStyle } from "../lib/areas";
 import { api, useData } from "../lib/data";
 import { strings, useT } from "../lib/i18n";
@@ -40,6 +40,8 @@ const S = strings({
     loadFailed: "Não deu para carregar o resgate diário.",
     retry: "Tentar de novo",
     here: "hoje",
+    roadNext: "Ver o resto da jornada",
+    roadPrev: "Voltar na jornada",
     dayN: (n: number) => `dia ${n}`,
     mile: (d: number, name: string, got: boolean) => `Dia ${d}: ${name}${got ? " (resgatado)" : ""}`,
     peekDay: (d: number) => `Dia ${d} do resgate diário`,
@@ -80,6 +82,8 @@ const S = strings({
     loadFailed: "Couldn't load the daily reward.",
     retry: "Try again",
     here: "today",
+    roadNext: "See the rest of the journey",
+    roadPrev: "Go back on the journey",
     dayN: (n: number) => `day ${n}`,
     mile: (d: number, name: string, got: boolean) => `Day ${d}: ${name}${got ? " (claimed)" : ""}`,
     peekDay: (d: number) => `Day ${d} of the daily reward`,
@@ -120,6 +124,8 @@ const S = strings({
     loadFailed: "No se pudo cargar la recompensa diaria.",
     retry: "Reintentar",
     here: "hoy",
+    roadNext: "Ver el resto del recorrido",
+    roadPrev: "Volver en el recorrido",
     dayN: (n: number) => `día ${n}`,
     mile: (d: number, name: string, got: boolean) => `Día ${d}: ${name}${got ? " (reclamado)" : ""}`,
     peekDay: (d: number) => `Día ${d} de la recompensa diaria`,
@@ -327,7 +333,7 @@ function NextLine({ m, inDays }: { m: DailyMilestone; inDays: number }) {
 }
 
 const CASE_MAX = 124; // maleta da trilha no máximo (30% maior que a de 96 px)
-const CASE_MIN = 96; // abaixo disso a trilha rola de lado em vez de encolher a maleta
+const CASE_MIN = 96; // no celular a maleta pode encolher até aqui; abaixo disso a trilha rola de lado
 const HALO = 28; // folga das pontas para o brilho das últimas maletas não ser cortado pela borda da rolagem
 const ROOM = 30; // folga acima das maletas: brilho, flutuar e o destaque do hover
 
@@ -352,26 +358,37 @@ function Road({ length, done, marker, live, rewards, onOpen }: { length: number;
   const n = Math.max(1, length - 1);
   // maior maleta c com gap * passo - 8 >= c, sendo passo = (largura - c - 2 * HALO) / n
   const fit = (gap * (width - 2 * HALO) - 8 * n) / (gap + n);
-  const caseW = Math.round(Math.min(CASE_MAX, Math.max(CASE_MIN, fit)));
+  // do sm em diante a maleta fica sempre no tamanho cheio: se não couber, a trilha rola e a seta aparece
+  const caseW = Math.round(Math.min(CASE_MAX, Math.max(width >= 640 ? CASE_MAX : CASE_MIN, fit)));
   const caseH = Math.round((caseW * 2) / 3);
   const pad = caseW / 2 + HALO;
   const step = length > 1 ? Math.max((caseW + 8) / gap, (width - 2 * pad) / n) : 0;
   const x = (d: number) => pad + (d - 1) * step;
   const full = 2 * pad + (length - 1) * step;
-  const lineY = ROOM + caseH + 14;
+  const lineY = ROOM + caseH + 16;
   const scrolls = full > width + 1;
   useLayoutEffect(() => {
     const el = wrap.current;
     if (el && marker && el.scrollWidth > el.clientWidth) el.scrollLeft = pad + (marker - 1) * step - el.clientWidth / 2;
   }, [marker, step, pad]);
 
+  // setas: aparecem quando há trilha escondida daquele lado
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const measure = useCallback(() => {
+    const el = wrap.current;
+    if (el) setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+  }, []);
+  useLayoutEffect(measure, [measure, full, width, marker]);
+  // a borda do lado com trilha escondida some aos poucos, sinal de que continua
+  const fade = `linear-gradient(to right, ${edges.start ? "black" : "transparent"}, black 56px, black calc(100% - 56px), ${edges.end ? "black" : "transparent"})`;
+
   // arrastar com o mouse rola a trilha; um arrasto não conta como clique na maleta
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const dragged = useRef(false);
-  const onDown = (e: React.PointerEvent) => {
+  const onDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && scrolls && wrap.current) drag.current = { x: e.clientX, left: wrap.current.scrollLeft, moved: false };
   };
-  const onMove = (e: React.PointerEvent) => {
+  const onMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d || !wrap.current) return;
     if (Math.abs(e.clientX - d.x) > 4) d.moved = true;
@@ -383,23 +400,30 @@ function Road({ length, done, marker, live, rewards, onOpen }: { length: number;
   };
 
   return (
-    <div ref={wrap} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}
+    <div className="relative">
+    <div ref={wrap} onScroll={measure} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}
       onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); dragged.current = false; } }}
-      className={`scrollbar-none overflow-x-auto overscroll-x-contain select-none [&::-webkit-scrollbar]:hidden ${scrolls ? "cursor-grab active:cursor-grabbing" : ""}`}>
-      <div className="relative" style={{ width: full, height: lineY + 30 }}>
+      className={`scrollbar-none overflow-x-auto overscroll-x-contain select-none [&::-webkit-scrollbar]:hidden ${scrolls ? "cursor-grab active:cursor-grabbing" : ""}`}
+      style={scrolls ? { maskImage: fade, WebkitMaskImage: fade } : undefined}>
+      <div className="relative" style={{ width: full, height: lineY + 42 }}>
         <div aria-hidden="true">
           <div className="absolute inset-x-0 h-1 rounded-full bg-zinc-800" style={{ top: lineY }} />
           {done > 0 && <div className="absolute left-0 h-1 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ top: lineY, width: x(done) }} />}
-          {Array.from({ length }, (_, i) => i + 1).map((d) => d === marker ? (
-            <span key={d} className="absolute size-4.5 -translate-1/2 rounded-full bg-dl-black ring-3 ring-area" style={{ left: x(d), top: lineY + 2 }} />
-          ) : (
-            <span key={d} className={`absolute size-3 -translate-1/2 rounded-full ${d <= done ? "bg-area" : "bg-zinc-700"}`} style={{ left: x(d), top: lineY + 2 }} />
+          {/* dia de pack: bolinha maior com anel, ligada à maleta; hoje: anel na cor da área */}
+          {Array.from({ length }, (_, i) => i + 1).map((d) => {
+            const mile = rewards.some((r) => r.day === d);
+            const cls = d === marker ? "size-5 bg-dl-black ring-3 ring-area"
+              : mile ? (d <= done ? "size-4 bg-area ring-2 ring-area/40" : "size-4 bg-zinc-900 ring-2 ring-zinc-400")
+              : (d <= done ? "size-2.5 bg-area" : "size-2.5 bg-zinc-700");
+            return <span key={d} className={`absolute -translate-1/2 rounded-full ${cls}`} style={{ left: x(d), top: lineY + 2 }} />;
+          })}
+          {/* o dia de cada marco numa etiqueta; a de um marco colado no "hoje" sai para as duas não se encostarem */}
+          {rewards.map((r) => (!marker || Math.abs(r.day - marker) * step >= 64) && (
+            <span key={r.day} className={`absolute flex -translate-x-1/2 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold tracking-wider whitespace-nowrap uppercase tabular-nums ${r.day <= done ? "bg-area/15 text-area" : "bg-zinc-800/90 text-zinc-100"}`} style={{ left: x(r.day), top: lineY + 16 }}>
+              {r.day <= done && <Icon name="check" className="size-3.5" />}{t.dayN(r.day)}
+            </span>
           ))}
-          {/* o "dia N" de um marco colado no "hoje" sai: os dois textos se encostariam */}
-          {rewards.map((r) => (!marker || Math.abs(r.day - marker) * step >= 48) && (
-            <span key={r.day} className={`absolute -translate-x-1/2 text-[11px] font-bold whitespace-nowrap tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`} style={{ left: x(r.day), top: lineY + 14 }}>{t.dayN(r.day)}</span>
-          ))}
-          {marker > 0 && <span className="absolute -translate-x-1/2 text-[11px] font-extrabold tracking-widest whitespace-nowrap text-area uppercase" style={{ left: x(marker), top: lineY + 14 }}>{t.here}</span>}
+          {marker > 0 && <span className="absolute -translate-x-1/2 rounded-full bg-area px-2.5 py-1 text-xs font-extrabold tracking-wider whitespace-nowrap text-dl-black uppercase tabular-nums" style={{ left: x(marker), top: lineY + 16 }}>{t.here}</span>}
         </div>
         {/* maletas: passar o mouse destaca, clicar abre grande com as chances */}
         {rewards.map((r, i) => {
@@ -421,6 +445,44 @@ function Road({ length, done, marker, live, rewards, onOpen }: { length: number;
         })}
       </div>
     </div>
+    {scrolls && !edges.start && <RoadArrow dir={-1} scroller={wrap} top={ROOM + caseH / 2} />}
+    {scrolls && !edges.end && <RoadArrow dir={1} scroller={wrap} top={ROOM + caseH / 2} />}
+    </div>
+  );
+}
+
+/** Seta da trilha: tocar avança uma tela; segurar corre a trilha até soltar. */
+function RoadArrow({ dir, scroller, top }: { dir: 1 | -1; scroller: RefObject<HTMLDivElement | null>; top: number }) {
+  const t = useT(S);
+  const reduce = useReducedMotion();
+  const hold = useRef<{ raf: number; t: number } | null>(null);
+  const page = () => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.8, behavior: reduce ? "auto" : "smooth" });
+  const press = (e: PointerEvent) => {
+    e.preventDefault();
+    const t0 = performance.now();
+    const tick = () => {
+      if (!hold.current || !scroller.current) return;
+      if (performance.now() - t0 > 250) scroller.current.scrollLeft += dir * 12;
+      hold.current.raf = requestAnimationFrame(tick);
+    };
+    hold.current = { raf: requestAnimationFrame(tick), t: t0 };
+  };
+  const release = () => {
+    const h = hold.current;
+    if (!h) return;
+    cancelAnimationFrame(h.raf);
+    hold.current = null;
+    if (performance.now() - h.t <= 250) page();
+  };
+  return (
+    <button type="button" aria-label={dir > 0 ? t.roadNext : t.roadPrev}
+      onPointerDown={press} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
+      // teclado (Enter/Espaço) chega como clique sem ponteiro
+      onClick={(e) => { if (e.detail === 0) page(); }} onContextMenu={(e) => e.preventDefault()}
+      className={`absolute z-20 flex size-11 -translate-y-1/2 cursor-pointer touch-none items-center justify-center rounded-full bg-zinc-900/85 text-zinc-100 shadow-[0_6px_18px_rgb(0_0_0/0.5)] ring-1 ring-zinc-100/10 backdrop-blur-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:scale-95 ${dir > 0 ? "right-0" : "left-0"}`}
+      style={{ top }}>
+      <Icon name={dir > 0 ? "chevron-right" : "chevron-left"} className="size-6" />
+    </button>
   );
 }
 
