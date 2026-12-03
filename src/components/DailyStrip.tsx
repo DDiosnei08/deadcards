@@ -1,8 +1,10 @@
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { areaStyle } from "../lib/areas";
 import { api, useData } from "../lib/data";
 import { strings, useT } from "../lib/i18n";
-import { LAST_CHANCE_HOURS, cycleDay, hoursToMidnight, type DailyMilestone, type DailyStatus } from "../lib/daily";
+import { LAST_CHANCE_HOURS, cycleDay, fuzzyChance, hoursToMidnight, type DailyMilestone, type DailyStatus } from "../lib/daily";
 import { easeOut, primaryBtn } from "../lib/ui";
 import { Icon } from "./Icon";
 import { PackArt } from "./Pack";
@@ -40,6 +42,15 @@ const S = strings({
     here: "hoje",
     dayN: (n: number) => `dia ${n}`,
     mile: (d: number, name: string, got: boolean) => `Dia ${d}: ${name}${got ? " (resgatado)" : ""}`,
+    peekDay: (d: number) => `Dia ${d} do resgate diário`,
+    claimed: "Resgatado",
+    eternus: "Carta Eternus",
+    special: "Carta especial",
+    above: (n: number) => `mais de ${n}%`,
+    below: (n: number) => `menos de ${n}%`,
+    never: "não vem",
+    oddsNote: "Chance aproximada para a carta deste pack.",
+    close: "Fechar",
   },
   en: {
     title: "Daily reward",
@@ -71,6 +82,15 @@ const S = strings({
     here: "today",
     dayN: (n: number) => `day ${n}`,
     mile: (d: number, name: string, got: boolean) => `Day ${d}: ${name}${got ? " (claimed)" : ""}`,
+    peekDay: (d: number) => `Day ${d} of the daily reward`,
+    claimed: "Claimed",
+    eternus: "Eternus card",
+    special: "Special card",
+    above: (n: number) => `over ${n}%`,
+    below: (n: number) => `under ${n}%`,
+    never: "never",
+    oddsNote: "Approximate chance for this pack's card.",
+    close: "Close",
   },
   es: {
     title: "Recompensa diaria",
@@ -102,6 +122,15 @@ const S = strings({
     here: "hoy",
     dayN: (n: number) => `día ${n}`,
     mile: (d: number, name: string, got: boolean) => `Día ${d}: ${name}${got ? " (reclamado)" : ""}`,
+    peekDay: (d: number) => `Día ${d} de la recompensa diaria`,
+    claimed: "Reclamado",
+    eternus: "Carta Eternus",
+    special: "Carta especial",
+    above: (n: number) => `más de ${n}%`,
+    below: (n: number) => `menos de ${n}%`,
+    never: "nunca sale",
+    oddsNote: "Probabilidad aproximada para la carta de este pack.",
+    close: "Cerrar",
   },
 });
 
@@ -146,6 +175,8 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
   const [error, setError] = useState(false);
   // pack de marco resgatado agora: vai fechado para "Seus packs", e a pessoa abre lá
   const [got, setGot] = useState<string | null>(null);
+  // marco aberto grande ao clicar na maleta da trilha
+  const [peek, setPeek] = useState<DailyMilestone | null>(null);
 
   const claim = async () => {
     setBusy(true);
@@ -262,7 +293,7 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
           <h2 id="daily-title" className="text-sm font-extrabold tracking-[0.2em] text-area uppercase title-depth">{t.title}</h2>
           <span className="text-xs font-bold tracking-widest text-zinc-300 uppercase tabular-nums">{t.dayOf(Math.max(done, today || 0) || 1, status.length)}</span>
         </div>
-        <Road length={status.length} done={done} marker={today || (me?.claimedToday ? done : 0)} live={todayIsPack} rewards={status.rewards} />
+        <Road length={status.length} done={done} marker={today || (me?.claimedToday ? done : 0)} live={todayIsPack} rewards={status.rewards} onOpen={setPeek} />
         <p className="text-sm text-pretty text-zinc-200">{line}</p>
         {next && <NextLine m={next} inDays={inDays} />}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -272,6 +303,14 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
         </div>
         {notes}
         <p className="text-xs text-zinc-500">{t.free}</p>
+      {createPortal(
+        <AnimatePresence>
+          {peek?.pack && (
+            <PackPeek key={peek.day} m={peek} when={peek.day <= done ? t.claimed : t.when(peek.day - (me?.nextDay ?? 1) + (me?.claimedToday ? 1 : 0))} onClose={() => setPeek(null)} />
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </section>
   );
 }
@@ -295,7 +334,7 @@ const ROAD_CASE = 64; // largura da maleta 2xs (w-16)
  * O passo entre os dias estica para ocupar a largura, mas nunca fica menor que o necessário para as maletas
  * não se encostarem; se não couber, a trilha rola de lado e abre centrada em `marker` (hoje).
  */
-function Road({ length, done, marker, live, rewards }: { length: number; done: number; marker: number; live: boolean; rewards: DailyMilestone[] }) {
+function Road({ length, done, marker, live, rewards, onOpen }: { length: number; done: number; marker: number; live: boolean; rewards: DailyMilestone[]; onOpen: (m: DailyMilestone) => void }) {
   const t = useT(S);
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -318,9 +357,9 @@ function Road({ length, done, marker, live, rewards }: { length: number; done: n
   }, [marker, step]);
 
   return (
-    <>
-      <div ref={wrap} aria-hidden="true" className="scrollbar-thin overflow-x-auto overscroll-x-contain pb-1">
-        <div className="relative h-22" style={{ width: full }}>
+    <div ref={wrap} className="scrollbar-thin overflow-x-auto overscroll-x-contain pt-2 pb-1">
+      <div className="relative h-22" style={{ width: full }}>
+        <div aria-hidden="true">
           <div className="absolute inset-x-0 top-14 h-1 rounded-full bg-zinc-800" />
           {done > 0 && <div className="absolute top-14 left-0 h-1 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ width: x(done) }} />}
           {Array.from({ length }, (_, i) => i + 1).map((d) => d === marker ? (
@@ -328,20 +367,78 @@ function Road({ length, done, marker, live, rewards }: { length: number; done: n
           ) : (
             <span key={d} className={`absolute top-[52px] size-3 -translate-x-1/2 rounded-full ${d <= done ? "bg-area" : "bg-zinc-700"}`} style={{ left: x(d) }} />
           ))}
-          {rewards.map((r) => (
-            <div key={r.day} className={`absolute top-0 -translate-x-1/2 transition-opacity duration-300 ${r.day <= done ? "opacity-45" : ""}`} style={{ left: x(r.day) }}>
-              {r.pack ? <PackArt name={r.pack.name} art={r.pack.art} finish={r.pack.finish} size="2xs" alive={live && r.day === marker} /> : <span className="block h-[43px] w-16" />}
-            </div>
-          ))}
           {rewards.map((r) => r.day !== marker && (
             <span key={r.day} className={`absolute top-18 -translate-x-1/2 text-[10px] font-bold whitespace-nowrap tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`} style={{ left: x(r.day) }}>{t.dayN(r.day)}</span>
           ))}
           {marker > 0 && <span className="absolute top-18 -translate-x-1/2 text-[10px] font-extrabold tracking-widest whitespace-nowrap text-area uppercase" style={{ left: x(marker) }}>{t.here}</span>}
         </div>
+        {/* maletas: passar o mouse destaca, clicar abre grande com as chances */}
+        {rewards.map((r) => (
+          <button key={r.day} type="button" disabled={!r.pack} onClick={() => onOpen(r)} aria-label={t.mile(r.day, r.pack?.name ?? t.gone, r.day <= done)}
+            className={`absolute top-0 flex h-11 w-16 -translate-x-1/2 cursor-pointer items-start rounded-md transition-[translate,scale,opacity] duration-200 hover:z-10 hover:-translate-y-1 hover:scale-110 hover:opacity-100 focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100 active:scale-100 disabled:cursor-default motion-reduce:transition-none ${r.day <= done ? "opacity-45" : ""}`}
+            style={{ left: x(r.day) }}>
+            {r.pack && <PackArt name={r.pack.name} art={r.pack.art} finish={r.pack.finish} size="2xs" alive={live && r.day === marker} />}
+          </button>
+        ))}
       </div>
-      <ol className="sr-only">
-        {rewards.map((r) => <li key={r.day}>{t.mile(r.day, r.pack?.name ?? t.gone, r.day <= done)}</li>)}
-      </ol>
-    </>
+    </div>
+  );
+}
+
+/** Maleta de um marco aberta grande, com a chance de Eternus e de carta especial em faixas (sem número exato). */
+function PackPeek({ m, when, onClose }: { m: DailyMilestone; when: string; onClose: () => void }) {
+  const t = useT(S);
+  const reduce = useReducedMotion();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); back?.focus(); };
+  }, [onClose]);
+  if (!m.pack) return null;
+  const chance = (p: number | undefined) => {
+    if (p === undefined) return null;
+    const f = fuzzyChance(p);
+    return f.n === 0 ? t.never : f.more ? t.above(f.n) : t.below(f.n);
+  };
+  const rows = [
+    { label: t.eternus, value: chance(m.odds?.eternus), high: (m.odds?.eternus ?? 0) >= 10 },
+    { label: t.special, value: chance(m.odds?.special), high: (m.odds?.special ?? 0) >= 10 },
+  ].filter((r) => r.value);
+  return (
+    <motion.div role="dialog" aria-modal="true" aria-labelledby="peek-title" className="fixed inset-0 z-50 flex items-center justify-center p-4" style={areaStyle("redeem")}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+      {/* o painel sai da página (portal): a cor da área vem do style acima, não do <main> */}
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-black/75 backdrop-blur-md" />
+      <motion.div className="noir-glass-strong relative flex w-full max-w-md flex-col items-center gap-6 rounded-3xl p-6 sm:p-8"
+        initial={reduce ? false : { opacity: 0, scale: 0.94, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.25, ease: easeOut }}>
+        <button ref={closeRef} type="button" onClick={onClose} aria-label={t.close}
+          className="absolute top-3 right-3 flex size-11 cursor-pointer items-center justify-center rounded-full bg-zinc-800/60 text-zinc-300 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-700 sm:size-9">
+          <Icon name="x" />
+        </button>
+        <PackArt name={m.pack.name} art={m.pack.art} finish={m.pack.finish} size="lg" alive />
+        <div className="flex flex-col items-center gap-1 text-center">
+          <span className="flex flex-wrap items-center justify-center gap-x-2 text-xs font-bold tracking-widest text-zinc-400 uppercase">
+            {t.peekDay(m.day)}<span className="text-area">· {when}</span>
+          </span>
+          <h2 id="peek-title" className="font-display text-2xl font-black tracking-[0.08em] text-balance text-dl-text uppercase">{m.pack.name}</h2>
+        </div>
+        {rows.length > 0 && (
+          <div className="flex w-full flex-col gap-2">
+            <dl className="flex flex-col gap-1 rounded-2xl bg-black/30 p-2">
+              {rows.map((r) => (
+                <div key={r.label} className="flex items-baseline justify-between gap-4 rounded-xl px-3 py-2">
+                  <dt className="text-sm text-zinc-300">{r.label}</dt>
+                  <dd className={`text-sm font-extrabold tracking-wider uppercase tabular-nums ${r.high ? "text-area" : "text-zinc-100"}`}>{r.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-center text-xs text-zinc-500">{t.oddsNote}</p>
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
   );
 }
