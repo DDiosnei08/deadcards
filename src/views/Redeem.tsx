@@ -8,6 +8,7 @@ import { Card } from "../components/Card";
 import { SignInOptions } from "./Login";
 import { PackArt } from "../components/Pack";
 import { PackOpening } from "../components/PackOpening";
+import { DailyStrip } from "../components/DailyStrip";
 import type { InventoryPack } from "../lib/packs";
 
 const S = strings({
@@ -104,6 +105,8 @@ export function Redeem({ onOpenCard }: { onOpenCard: (id: string) => void }) {
           ? <RedeemForm onCard={(id) => { addOwned(id); setLast(id); }} onPack={() => { setLast(null); loadPacks(); }} />
           : <div className="max-w-sm"><SignInOptions /></div>}
       </div>
+
+      {me && <div className="border-t border-zinc-200/15 pt-6"><DailyStrip onPack={loadPacks} /></div>}
 
       {me && packs && (
         <div className="flex flex-col gap-4 border-t border-zinc-200/15 pt-6">

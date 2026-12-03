@@ -1,0 +1,311 @@
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useState } from "react";
+import { api, useData } from "../lib/data";
+import { strings, useT } from "../lib/i18n";
+import { LAST_CHANCE_HOURS, cycleDay, hoursToMidnight, type DailyMilestone, type DailyStatus } from "../lib/daily";
+import type { InventoryPack } from "../lib/packs";
+import { addOwned } from "../lib/myCards";
+import { easeOut, primaryBtn } from "../lib/ui";
+import { Icon } from "./Icon";
+import { PackArt } from "./Pack";
+import { PackOpening } from "./PackOpening";
+
+const days = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const S = strings({
+  pt: {
+    title: "Resgate diário",
+    dayOf: (n: number, l: number) => `Dia ${n} de ${l}`,
+    claim: (n: number) => `Resgatar dia ${n}`,
+    claimShort: "Resgatar",
+    claiming: "Resgatando…",
+    ready: "Resgate o dia de hoje para manter a sequência.",
+    readyPack: "Hoje é dia de pack: resgate e abra aqui mesmo.",
+    start: "Entre todo dia e ganhe packs. Faltou um dia, a sequência volta ao dia 1.",
+    done: (n: number) => `Feito por hoje. Volte amanhã para o dia ${n}.`,
+    cycleDone: "Ciclo completo! Amanhã começa um novo, no dia 1.",
+    lastChance: "Ainda dá tempo hoje: o dia vira à meia-noite de Brasília.",
+    lost: (n: number) => `Sua sequência de ${n} dias terminou. Hoje começa de novo no dia 1.`,
+    best: (n: number) => `Recorde: ${days(n, "dia", "dias")}`,
+    streak: (n: number) => days(n, "dia seguido", "dias seguidos"),
+    next: (day: number, name: string) => `Dia ${day}: ${name}`,
+    when: (n: number) => (n === 0 ? "hoje" : n === 1 ? "amanhã" : `em ${n} dias`),
+    gone: "pack indisponível",
+    free: "Packs são grátis e nunca serão vendidos.",
+    signedOut: "Entre todo dia e ganhe packs de graça.",
+    signIn: "Entrar",
+    more: "Ver o resgate diário",
+    kept: "O pack ficou no seu inventário, na aba Resgatar.",
+    failed: "Não deu para resgatar agora.",
+    loadFailed: "Não deu para carregar o resgate diário.",
+    retry: "Tentar de novo",
+  },
+  en: {
+    title: "Daily reward",
+    dayOf: (n: number, l: number) => `Day ${n} of ${l}`,
+    claim: (n: number) => `Claim day ${n}`,
+    claimShort: "Claim",
+    claiming: "Claiming…",
+    ready: "Claim today to keep your streak.",
+    readyPack: "Today is a pack day: claim it and open it right here.",
+    start: "Sign in every day and earn packs. Miss a day and the streak goes back to day 1.",
+    done: (n: number) => `Done for today. Come back tomorrow for day ${n}.`,
+    cycleDone: "Cycle complete! A new one starts tomorrow, on day 1.",
+    lastChance: "There's still time today: the day turns at midnight Brasília time.",
+    lost: (n: number) => `Your ${n}-day streak ended. Today starts again on day 1.`,
+    best: (n: number) => `Best: ${days(n, "day", "days")}`,
+    streak: (n: number) => days(n, "day in a row", "days in a row"),
+    next: (day: number, name: string) => `Day ${day}: ${name}`,
+    when: (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`),
+    gone: "pack unavailable",
+    free: "Packs are free and will never be sold.",
+    signedOut: "Sign in every day and earn free packs.",
+    signIn: "Sign in",
+    more: "See the daily reward",
+    kept: "The pack is in your inventory, on the Redeem tab.",
+    failed: "Couldn't claim right now.",
+    loadFailed: "Couldn't load the daily reward.",
+    retry: "Try again",
+  },
+  es: {
+    title: "Recompensa diaria",
+    dayOf: (n: number, l: number) => `Día ${n} de ${l}`,
+    claim: (n: number) => `Reclamar día ${n}`,
+    claimShort: "Reclamar",
+    claiming: "Reclamando…",
+    ready: "Reclama hoy para mantener la racha.",
+    readyPack: "Hoy toca pack: reclámalo y ábrelo aquí mismo.",
+    start: "Entra cada día y gana packs. Si faltas un día, la racha vuelve al día 1.",
+    done: (n: number) => `Listo por hoy. Vuelve mañana para el día ${n}.`,
+    cycleDone: "¡Ciclo completo! Mañana empieza uno nuevo, en el día 1.",
+    lastChance: "Aún hay tiempo hoy: el día cambia a medianoche de Brasilia.",
+    lost: (n: number) => `Tu racha de ${n} días terminó. Hoy empieza de nuevo en el día 1.`,
+    best: (n: number) => `Récord: ${days(n, "día", "días")}`,
+    streak: (n: number) => days(n, "día seguido", "días seguidos"),
+    next: (day: number, name: string) => `Día ${day}: ${name}`,
+    when: (n: number) => (n === 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`),
+    gone: "pack no disponible",
+    free: "Los packs son gratis y nunca se venderán.",
+    signedOut: "Entra cada día y gana packs gratis.",
+    signIn: "Entrar",
+    more: "Ver la recompensa diaria",
+    kept: "El pack quedó en tu inventario, en la pestaña Canjear.",
+    failed: "No se pudo reclamar ahora.",
+    loadFailed: "No se pudo cargar la recompensa diaria.",
+    retry: "Reintentar",
+  },
+});
+
+/** Carrega o estado do resgate e recarrega quando a pessoa entra ou sai. */
+function useDaily() {
+  const { me } = useData();
+  const [status, setRaw] = useState<DailyStatus | null>(null);
+  // últimas horas do dia: medido quando o estado chega, não a cada render
+  const [late, setLate] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const setStatus = useCallback((s: DailyStatus) => { setRaw(s); setLate(hoursToMidnight(Date.now()) <= LAST_CHANCE_HOURS); }, []);
+  const load = useCallback(() => api.daily().then((s) => { setStatus(s); setFailed(false); }).catch(() => setFailed(true)), [setStatus]);
+  useEffect(() => { void load(); }, [load, me?.id]);
+  return { status, setStatus, late, failed, load, signedIn: !!me };
+}
+
+/** Dia do ciclo já feito (0 a length), o dia de hoje no ciclo e o próximo marco. */
+function progress(s: DailyStatus) {
+  const me = s.me;
+  const L = s.length;
+  let done = 0;
+  if (me && me.streak > 0) {
+    const c = cycleDay(me.streak, L);
+    done = c === L && !me.claimedToday ? 0 : c;
+  }
+  const from = me?.nextDay ?? 1;
+  const next = s.rewards.find((r) => r.day >= from) ?? s.rewards[0];
+  const inDays = next ? next.day - from + (me?.claimedToday ? 1 : 0) : 0;
+  const today = me && !me.claimedToday ? me.nextDay : 0;
+  return { done, next, inDays, today, todayIsPack: !!today && s.rewards.some((r) => r.day === today) };
+}
+
+/**
+ * Faixa do resgate diário. `compact`: a manchete da Home (uma linha, abre a maleta ali mesmo);
+ * sem ele, a versão da aba Resgatar com a trilha do ciclo, recorde e o aviso de que packs são grátis.
+ */
+export function DailyStrip({ compact = false, onPack, onMore }: { compact?: boolean; onPack?: () => void; onMore?: () => void }) {
+  const t = useT(S);
+  const reduce = useReducedMotion();
+  const { status, setStatus, late, failed, load, signedIn } = useDaily();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [opening, setOpening] = useState<InventoryPack | null>(null);
+  const [kept, setKept] = useState(false);
+  const [opened, setOpened] = useState(false);
+
+  const claim = async () => {
+    setBusy(true);
+    setError(false);
+    setKept(false);
+    try {
+      const r = await api.claimDaily();
+      setStatus(r.status);
+      if (r.pack) {
+        setOpened(false);
+        setOpening(r.pack);
+        onPack?.();
+      }
+    } catch (e) {
+      // já resgatou (outra aba): só atualiza
+      if ((e as { code?: string }).code === "claimed") void load();
+      else setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const close = () => {
+    setOpening(null);
+    if (!opened) setKept(true);
+    onPack?.();
+  };
+
+  if (failed && !compact) {
+    return (
+      <p role="status" className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+        {t.loadFailed}
+        <button type="button" onClick={() => void load()} className="min-h-11 cursor-pointer font-bold text-dl-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dl-text sm:min-h-0">{t.retry}</button>
+      </p>
+    );
+  }
+  if (!status || !status.length) return null;
+
+  const me = status.me;
+  const { done, next, inDays, today, todayIsPack } = progress(status);
+  const cycleComplete = !!me?.claimedToday && done === status.length;
+  const lastChance = !!me && !me.claimedToday && me.streak > 0 && late;
+  const line = !me ? t.start
+    : me.claimedToday ? (cycleComplete ? t.cycleDone : t.done(me.nextDay))
+    : me.lost ? t.lost(me.lost)
+    : todayIsPack ? t.readyPack : t.ready;
+
+  const button = me && !me.claimedToday && (
+    <button type="button" onClick={claim} disabled={busy} className={`${primaryBtn} shrink-0`}>
+      {/* os dois textos ocupam o mesmo lugar: o botão não muda de tamanho ao resgatar */}
+      <span className="grid">
+        <span className={`col-start-1 row-start-1 ${busy ? "invisible" : ""}`}>{compact ? t.claimShort : t.claim(today)}</span>
+        <span className={`col-start-1 row-start-1 ${busy ? "" : "invisible"}`} aria-hidden={!busy}>{t.claiming}</span>
+      </span>
+    </button>
+  );
+  const check = me?.claimedToday && (
+    <motion.span key="ok" initial={reduce ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.22, ease: easeOut }}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300 sm:size-9">
+      <Icon name="check" className="size-5" />
+    </motion.span>
+  );
+  const notes = (
+    <>
+      {lastChance && <p className="text-xs text-zinc-300">{t.lastChance}</p>}
+      {error && (
+        <p role="alert" className="flex flex-wrap items-center gap-3 text-xs text-red-300">
+          {t.failed}
+          <button type="button" onClick={claim} className="min-h-11 cursor-pointer font-bold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-300 sm:min-h-0">{t.retry}</button>
+        </p>
+      )}
+      {kept && <p role="status" className="text-xs text-zinc-300">{t.kept}</p>}
+    </>
+  );
+  const openingLayer = (
+    <AnimatePresence>
+      {opening && <PackOpening key={opening.id} pack={opening} onClose={close} onOpened={(id) => { setOpened(true); addOwned(id); }} />}
+    </AnimatePresence>
+  );
+
+  if (compact) {
+    if (!signedIn) {
+      return (
+        <section aria-label={t.title} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="flex items-center gap-2 text-sm font-bold text-zinc-200"><Icon name="flame" className="size-4 text-area" />{t.signedOut}</span>
+          <a href="/login" className="min-h-11 content-center text-xs font-extrabold tracking-widest text-dl-text uppercase underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dl-text sm:min-h-0">{t.signIn}</a>
+        </section>
+      );
+    }
+    return (
+      <section aria-label={t.title} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          {next?.pack && <PackArt name={next.pack.name} art={next.pack.art} finish={next.pack.finish} size="xs" />}
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-extrabold tracking-widest text-area uppercase">
+              {t.title}
+              {me && me.streak > 0 && <span className="flex items-center gap-1 text-zinc-300"><Icon name="flame" className="size-3.5" />{t.streak(me.streak)}</span>}
+            </span>
+            <span className="text-sm text-pretty text-zinc-200">{line}</span>
+            {next && <NextLine m={next} inDays={inDays} />}
+          </div>
+          <div className="flex items-center gap-3">
+            {button}
+            {check}
+            {onMore && (
+              <button type="button" onClick={onMore} aria-label={t.more} className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-100/5 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-100/10 sm:size-9">
+                <Icon name="chevron-right" className="size-5" />
+              </button>
+            )}
+          </div>
+        </div>
+        {notes}
+        {openingLayer}
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="daily-title" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
+      {next?.pack && <div className="flex justify-center"><PackArt name={next.pack.name} art={next.pack.art} finish={next.pack.finish} size="sm" alive={!!me && !me.claimedToday} /></div>}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="daily-title" className="text-sm font-extrabold tracking-[0.2em] text-area uppercase title-depth">{t.title}</h2>
+          <span className="text-xs font-bold tracking-widest text-zinc-300 uppercase tabular-nums">{t.dayOf(Math.max(done, today || 0) || 1, status.length)}</span>
+        </div>
+        <Track length={status.length} done={done} today={today} rewards={status.rewards} />
+        <p className="text-sm text-pretty text-zinc-200">{line}</p>
+        {next && <NextLine m={next} inDays={inDays} />}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {button}
+          {check}
+          {me && me.best > 0 && <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-zinc-400 uppercase"><Icon name="trophy" className="size-4" />{t.best(me.best)}</span>}
+        </div>
+        {notes}
+        <p className="text-xs text-zinc-500">{t.free}</p>
+      </div>
+      {openingLayer}
+    </section>
+  );
+}
+
+function NextLine({ m, inDays }: { m: DailyMilestone; inDays: number }) {
+  const t = useT(S);
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
+      <Icon name="ticket" className="size-3.5 text-zinc-500" />
+      {t.next(m.day, m.pack?.name ?? t.gone)}
+      <span className="font-bold text-zinc-300">· {t.when(inDays)}</span>
+    </span>
+  );
+}
+
+/** Trilha do ciclo: o feito preenchido, hoje marcado e um tíquete em cada dia de pack. */
+function Track({ length, done, today, rewards }: { length: number; done: number; today: number; rewards: DailyMilestone[] }) {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-1.5">
+      <div className="relative h-2 rounded-full bg-zinc-800">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(done / length) * 100}%` }} />
+        {today > 0 && <div className="absolute inset-y-0 rounded-full bg-area/35" style={{ left: `${((today - 1) / length) * 100}%`, width: `${100 / length}%` }} />}
+      </div>
+      <div className="relative h-4">
+        {rewards.map((r) => (
+          <span key={r.day} className={`absolute top-0 flex -translate-x-full items-center gap-0.5 text-[10px] font-bold tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`}
+            style={{ left: `${(r.day / length) * 100}%` }}>
+            <Icon name="ticket" className="size-3" />{r.day}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
