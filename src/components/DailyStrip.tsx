@@ -8,6 +8,7 @@ import { LAST_CHANCE_HOURS, cycleDay, fuzzyChance, hoursToMidnight, type DailyMi
 import { easeOut, primaryBtn } from "../lib/ui";
 import { Icon } from "./Icon";
 import { PackArt } from "./Pack";
+import { StreakFlame } from "./StreakFlame";
 
 const days = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -273,10 +274,10 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-extrabold tracking-widest text-area uppercase">
               {t.title}
-              {me && me.streak > 0 && <span className="flex items-center gap-1 text-zinc-300"><Icon name="flame" className="size-3.5" />{t.streak(me.streak)}</span>}
+              {me && me.streak > 0 && <span className="flex items-center gap-1 text-zinc-300">{me.streak >= 3 ? <StreakFlame days={me.streak} /> : <Icon name="flame" className="size-3.5" />}{t.streak(me.streak)}</span>}
             </span>
             <span className="text-sm text-pretty text-zinc-200">{line}</span>
-            {next && <NextLine m={next} inDays={inDays} />}
+            {next && !todayIsPack && <NextLine m={next} inDays={inDays} />}
           </div>
           <div className="flex items-center gap-3">
             {button}
@@ -301,7 +302,7 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
         </div>
         <Road length={status.length} done={done} marker={today || (me?.claimedToday ? done : 0)} live={todayIsPack} rewards={status.rewards} onOpen={setPeek} />
         <p className="text-lg text-pretty text-zinc-200">{line}</p>
-        {next && <NextLine m={next} inDays={inDays} />}
+        {next && !todayIsPack && <NextLine m={next} inDays={inDays} />}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {button}
           {check}

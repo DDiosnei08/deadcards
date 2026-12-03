@@ -144,7 +144,8 @@ export function Editor({ editId, onEditId }: { editId: string | null; onEditId: 
     try { localStorage.setItem(SIDE_KEY, v ? "0" : "1"); } catch { /* sem localStorage: só não lembra */ }
     return !v;
   });
-  const go = (id: Section) => { setSection(id); setMenu(false); };
+  // trocar de seção volta ao topo: a seção nova começa do título, não do meio da página
+  const go = (id: Section) => { setSection(id); setMenu(false); window.scrollTo({ top: 0 }); };
   if (editId !== prevEditId) {
     setPrevEditId(editId);
     if (editId) {

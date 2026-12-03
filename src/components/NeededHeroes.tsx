@@ -119,7 +119,7 @@ export function NeededHeroes() {
             const level = needs[hero];
             const label = level ? t.level[level] : t.unmarked;
             const face = <HeroFace hero={hero} className={`size-10 ${level ? RING[level] : "opacity-60 ring-1 ring-zinc-200/15"}`} />;
-            const name = <span className="w-full truncate text-center text-[11px] text-zinc-300">{hero}</span>;
+            const name = <span className="line-clamp-2 w-full text-center text-[11px] leading-tight text-balance wrap-break-word text-zinc-300">{hero}</span>;
             return (
               <li key={hero} className="w-16">
                 {admin ? (
