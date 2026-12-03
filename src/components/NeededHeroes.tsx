@@ -4,25 +4,26 @@ import { strings, useT } from "../lib/i18n";
 import { DEADLOCK_HEROES, NEED_PRIORITIES, NEEDED_HEROES_PATH, neededHeroPath, type NeedPriority, type NeededHeroes as Needs } from "../lib/neededHeroes";
 import { pill } from "../lib/ui";
 import { HeroFace } from "./CardPicker";
+import { Icon } from "./Icon";
 
 const S = strings({
   pt: {
     title: "Prioridades", lead: "Heróis que estão precisando de arte.", adminLead: "Toque num herói para mudar a prioridade.",
     level: { 3: "Urgente", 2: "Precisando", 1: "Normal" }, unmarked: "Sem pedido",
     loadError: "Não foi possível carregar as prioridades.", retry: "Tentar de novo", saveError: (hero: string) => `Não foi possível salvar ${hero}.`,
-    change: (hero: string, level: string) => `${hero}: ${level}. Mudar prioridade`,
+    change: (hero: string, level: string) => `${hero}: ${level}. Mudar prioridade`, hide: "Recolher", show: "Mostrar",
   },
   en: {
     title: "Priorities", lead: "Heroes that need art.", adminLead: "Tap a hero to change its priority.",
     level: { 3: "Urgent", 2: "Needed", 1: "Normal" }, unmarked: "No request",
     loadError: "Could not load the priorities.", retry: "Try again", saveError: (hero: string) => `Could not save ${hero}.`,
-    change: (hero: string, level: string) => `${hero}: ${level}. Change priority`,
+    change: (hero: string, level: string) => `${hero}: ${level}. Change priority`, hide: "Collapse", show: "Show",
   },
   es: {
     title: "Prioridades", lead: "Héroes que necesitan arte.", adminLead: "Toca un héroe para cambiar la prioridad.",
     level: { 3: "Urgente", 2: "Necesario", 1: "Normal" }, unmarked: "Sin pedido",
     loadError: "No se pudieron cargar las prioridades.", retry: "Intentar de nuevo", saveError: (hero: string) => `No se pudo guardar ${hero}.`,
-    change: (hero: string, level: string) => `${hero}: ${level}. Cambiar prioridad`,
+    change: (hero: string, level: string) => `${hero}: ${level}. Cambiar prioridad`, hide: "Ocultar", show: "Mostrar",
   },
 });
 
@@ -31,6 +32,9 @@ const RING: Record<NeedPriority, string> = { 3: "ring-2 ring-rose-400", 2: "ring
 const DOT: Record<NeedPriority, string> = { 3: "bg-rose-400", 2: "bg-amber-400", 1: "bg-zinc-300" };
 // sem pedido → normal → precisando → urgente → sem pedido
 const NEXT: Record<0 | NeedPriority, NeedPriority | null> = { 0: 1, 1: 2, 2: 3, 3: null };
+// recolher fica lembrado neste navegador
+const CLOSED_KEY = "art-needs-closed";
+const readClosed = () => { try { return localStorage.getItem(CLOSED_KEY) === "1"; } catch { return false; } };
 
 /**
  * Prioridades de arte, dentro do Enviar arte. Quem não é admin vê só os heróis com pedido (do mais urgente ao normal);
@@ -45,6 +49,8 @@ export function NeededHeroes() {
   const [saveError, setSaveError] = useState<string>();
   // toques rápidos: só a resposta do último clique vale, senão uma resposta atrasada desfaz a marca mais nova
   const seq = useRef(0);
+  const [closed, setClosed] = useState(readClosed);
+  const toggle = () => setClosed((c) => { try { localStorage.setItem(CLOSED_KEY, c ? "0" : "1"); } catch { /* sem storage */ } return !c; });
 
   const fetchNeeds = () =>
     fetch(NEEDED_HEROES_PATH).then((r) => (r.ok ? (r.json() as Promise<Needs>) : Promise.reject(new Error()))).then(setNeeds, () => setFailed(true));
@@ -80,14 +86,24 @@ export function NeededHeroes() {
 
   return (
     <section aria-labelledby="art-needs" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 id="art-needs" className="text-xs font-bold tracking-widest text-zinc-300 uppercase">{t.title}</h2>
-        <p className="text-xs text-zinc-400">{admin ? t.adminLead : t.lead}</p>
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-400" aria-hidden="true">
-          {NEED_PRIORITIES.map((l) => <li key={l} className="flex items-center gap-1.5"><span className={`size-2 rounded-full ${DOT[l]}`} />{t.level[l]}</li>)}
-        </ul>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        {/* o próprio título recolhe e expande; o hover acende o texto e a seta */}
+        <h2 id="art-needs">
+          <button type="button" onClick={toggle} aria-expanded={!closed} aria-controls="art-needs-list" title={closed ? t.show : t.hide}
+            className="group flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md text-xs font-bold tracking-widest text-zinc-300 uppercase transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:text-zinc-100 sm:min-h-9">
+            {t.title}
+            <Icon name="chevron-down" className={`size-4 text-zinc-500 transition-[transform,color] group-hover:text-white motion-reduce:transition-none ${closed ? "-rotate-90" : ""}`} />
+          </button>
+        </h2>
+        {!closed && <p className="text-xs text-zinc-400">{admin ? t.adminLead : t.lead}</p>}
+        {!closed && (
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-400" aria-hidden="true">
+            {NEED_PRIORITIES.map((l) => <li key={l} className="flex items-center gap-1.5"><span className={`size-2 rounded-full ${DOT[l]}`} />{t.level[l]}</li>)}
+          </ul>
+        )}
       </div>
 
+      <div id="art-needs-list" hidden={closed} className="flex flex-col gap-3">
       {failed ? (
         <div className="flex flex-wrap items-center gap-3" role="alert">
           <p className="text-xs text-zinc-300">{t.loadError}</p>
@@ -122,6 +138,7 @@ export function NeededHeroes() {
         </ul>
       )}
       {saveError && <p role="alert" className="text-xs text-rose-300">{t.saveError(saveError)}</p>}
+      </div>
     </section>
   );
 }
