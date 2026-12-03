@@ -15,6 +15,8 @@ import { DAILY_PATH } from "./lib/daily";
 import { artSubmissions } from "./artSubmissions";
 import { isSharePath, sharePage } from "./share";
 import { ART_SUBMISSIONS_PATH } from "./lib/artSubmissions";
+import { NEEDED_HEROES_PATH } from "./lib/neededHeroes";
+import { neededHeroes } from "./neededHeroes";
 
 export interface Env {
   DB: D1Database;
@@ -463,6 +465,11 @@ export default {
     }
     if (url.pathname.startsWith(`${ARTISTS_PATH}/`)) return artists(env, request, url.pathname.slice(ARTISTS_PATH.length + 1));
     if (url.pathname === ART_SUBMISSIONS_PATH || url.pathname.startsWith(`${ART_SUBMISSIONS_PATH}/`)) return artSubmissions(env, request, url.pathname.slice(ART_SUBMISSIONS_PATH.length + 1));
+    if (url.pathname === NEEDED_HEROES_PATH) return neededHeroes(env, request, "");
+    if (url.pathname.startsWith(`${NEEDED_HEROES_PATH}/`)) {
+      const hero = decode(url.pathname.slice(NEEDED_HEROES_PATH.length + 1));
+      return hero ? neededHeroes(env, request, hero) : bad("herói inválido", 400);
+    }
     if (url.pathname === "/api/feedback") return request.method === "POST" ? feedback(env, request) : bad("método não suportado", 405);
     if (url.pathname === "/api/redeem") return request.method === "POST" ? redeem(env, request) : bad("método não suportado", 405);
     if (url.pathname === "/api/collection") {
