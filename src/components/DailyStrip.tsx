@@ -1,14 +1,11 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { api, useData } from "../lib/data";
 import { strings, useT } from "../lib/i18n";
 import { LAST_CHANCE_HOURS, cycleDay, hoursToMidnight, type DailyMilestone, type DailyStatus } from "../lib/daily";
-import type { InventoryPack } from "../lib/packs";
-import { addOwned } from "../lib/myCards";
 import { easeOut, primaryBtn } from "../lib/ui";
 import { Icon } from "./Icon";
 import { PackArt } from "./Pack";
-import { PackOpening } from "./PackOpening";
 
 const days = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -20,7 +17,7 @@ const S = strings({
     claimShort: "Resgatar",
     claiming: "Resgatando…",
     ready: "Resgate o dia de hoje para manter a sequência.",
-    readyPack: "Hoje é dia de pack: resgate e abra aqui mesmo.",
+    readyPack: "Hoje é dia de pack: resgate e ele vai para os seus packs.",
     start: "Entre todo dia e ganhe packs. Faltou um dia, a sequência volta ao dia 1.",
     done: (n: number) => `Feito por hoje. Volte amanhã para o dia ${n}.`,
     cycleDone: "Ciclo completo! Amanhã começa um novo, no dia 1.",
@@ -35,7 +32,8 @@ const S = strings({
     signedOut: "Entre todo dia e ganhe packs de graça.",
     signIn: "Entrar",
     more: "Ver o resgate diário",
-    kept: "O pack ficou no seu inventário, na aba Resgatar.",
+    got: (name: string) => `${name} foi para os seus packs. Abra quando quiser.`,
+    seePacks: "Ver meus packs",
     failed: "Não deu para resgatar agora.",
     loadFailed: "Não deu para carregar o resgate diário.",
     retry: "Tentar de novo",
@@ -47,7 +45,7 @@ const S = strings({
     claimShort: "Claim",
     claiming: "Claiming…",
     ready: "Claim today to keep your streak.",
-    readyPack: "Today is a pack day: claim it and open it right here.",
+    readyPack: "Today is a pack day: claim it and it goes to your packs.",
     start: "Sign in every day and earn packs. Miss a day and the streak goes back to day 1.",
     done: (n: number) => `Done for today. Come back tomorrow for day ${n}.`,
     cycleDone: "Cycle complete! A new one starts tomorrow, on day 1.",
@@ -62,7 +60,8 @@ const S = strings({
     signedOut: "Sign in every day and earn free packs.",
     signIn: "Sign in",
     more: "See the daily reward",
-    kept: "The pack is in your inventory, on the Redeem tab.",
+    got: (name: string) => `${name} went to your packs. Open it whenever you want.`,
+    seePacks: "See my packs",
     failed: "Couldn't claim right now.",
     loadFailed: "Couldn't load the daily reward.",
     retry: "Try again",
@@ -74,7 +73,7 @@ const S = strings({
     claimShort: "Reclamar",
     claiming: "Reclamando…",
     ready: "Reclama hoy para mantener la racha.",
-    readyPack: "Hoy toca pack: reclámalo y ábrelo aquí mismo.",
+    readyPack: "Hoy toca pack: reclámalo y va a tus packs.",
     start: "Entra cada día y gana packs. Si faltas un día, la racha vuelve al día 1.",
     done: (n: number) => `Listo por hoy. Vuelve mañana para el día ${n}.`,
     cycleDone: "¡Ciclo completo! Mañana empieza uno nuevo, en el día 1.",
@@ -89,7 +88,8 @@ const S = strings({
     signedOut: "Entra cada día y gana packs gratis.",
     signIn: "Entrar",
     more: "Ver la recompensa diaria",
-    kept: "El pack quedó en tu inventario, en la pestaña Canjear.",
+    got: (name: string) => `${name} fue a tus packs. Ábrelo cuando quieras.`,
+    seePacks: "Ver mis packs",
     failed: "No se pudo reclamar ahora.",
     loadFailed: "No se pudo cargar la recompensa diaria.",
     retry: "Reintentar",
@@ -129,27 +129,25 @@ function progress(s: DailyStatus) {
  * Faixa do resgate diário. `compact`: a manchete da Home (uma linha, abre a maleta ali mesmo);
  * sem ele, a versão da aba Resgatar com a trilha do ciclo, recorde e o aviso de que packs são grátis.
  */
-export function DailyStrip({ compact = false, onPack, onMore }: { compact?: boolean; onPack?: () => void; onMore?: () => void }) {
+export function DailyStrip({ compact = false, onPack, onMore }: { compact?: boolean; onPack?: (packId: string) => void; onMore?: () => void }) {
   const t = useT(S);
   const reduce = useReducedMotion();
   const { status, setStatus, late, failed, load, signedIn } = useDaily();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [opening, setOpening] = useState<InventoryPack | null>(null);
-  const [kept, setKept] = useState(false);
-  const [opened, setOpened] = useState(false);
+  // pack de marco resgatado agora: vai fechado para "Seus packs", e a pessoa abre lá
+  const [got, setGot] = useState<string | null>(null);
 
   const claim = async () => {
     setBusy(true);
     setError(false);
-    setKept(false);
+    setGot(null);
     try {
       const r = await api.claimDaily();
       setStatus(r.status);
       if (r.pack) {
-        setOpened(false);
-        setOpening(r.pack);
-        onPack?.();
+        setGot(r.pack.type.name);
+        onPack?.(r.pack.id);
       }
     } catch (e) {
       // já resgatou (outra aba): só atualiza
@@ -158,12 +156,6 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
     } finally {
       setBusy(false);
     }
-  };
-
-  const close = () => {
-    setOpening(null);
-    if (!opened) setKept(true);
-    onPack?.();
   };
 
   if (failed && !compact) {
@@ -209,15 +201,16 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
           <button type="button" onClick={claim} className="min-h-11 cursor-pointer font-bold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-300 sm:min-h-0">{t.retry}</button>
         </p>
       )}
-      {kept && <p role="status" className="text-xs text-zinc-300">{t.kept}</p>}
+      {got && (
+        <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-emerald-300">
+          {t.got(got)}
+          {compact && onMore && (
+            <button type="button" onClick={onMore} className="min-h-11 cursor-pointer text-xs font-extrabold tracking-widest text-dl-text uppercase underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dl-text active:opacity-80 sm:min-h-0">{t.seePacks}</button>
+          )}
+        </p>
+      )}
     </>
   );
-  const openingLayer = (
-    <AnimatePresence>
-      {opening && <PackOpening key={opening.id} pack={opening} onClose={close} onOpened={(id) => { setOpened(true); addOwned(id); }} />}
-    </AnimatePresence>
-  );
-
   if (compact) {
     if (!signedIn) {
       return (
@@ -250,7 +243,6 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
           </div>
         </div>
         {notes}
-        {openingLayer}
       </section>
     );
   }
@@ -274,7 +266,6 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
         {notes}
         <p className="text-xs text-zinc-500">{t.free}</p>
       </div>
-      {openingLayer}
     </section>
   );
 }
