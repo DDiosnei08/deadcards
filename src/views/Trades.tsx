@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Card } from "../components/Card";
 import { TradeActivity, TradeMatchesPanel } from "../components/TradeActivity";
 import { tradesChanged } from "../lib/tradeAlerts";
@@ -8,7 +8,11 @@ import { api, useData } from "../lib/data";
 import { strings, useLocale, useT } from "../lib/i18n";
 import { refreshMyCards, useMyCards } from "../lib/myCards";
 import type { PublicProfile } from "../lib/profile";
-import type { TradeFolder, TradeItem, TradeOffer, TradePage, TradeSide } from "../lib/trades";
+import type { TradeFolder, TradeItem, TradeOffer, TradeSide } from "../lib/trades";
+import { tradeTimeLeft } from "../lib/tradeDeadline";
+import { useTradeOffers } from "../lib/useTradeOffers";
+import { Dialog } from "../components/Dialog";
+import { TradeCardPicker } from "../components/TradeCardPicker";
 import { field, pageTitle, pill, primaryBtn } from "../lib/ui";
 import { SignInOptions } from "./Login";
 
@@ -55,9 +59,15 @@ const S = strings({
 });
 
 const newDraft = (handle: string, requested = "", offered = "") => ({ id: crypto.randomUUID(), handle, offered, requested, deadline: "" });
+const P = strings({
+  pt: { confirm: "Confirmar troca", summary: (name: string) => `Troca com ${name}. Confira as duas cartas antes de concluir.`, back: "Voltar", expires: (value: string) => `Vence ${value}`, expired: "Prazo encerrado", loading: "Abrindo proposta…", missing: "Não foi possível abrir esta proposta. Tente novamente.", unavailable: "Esta proposta não está mais disponível para aceitar.", highlighted: "Proposta selecionada", updating: "As propostas são atualizadas automaticamente." },
+  en: { confirm: "Confirm trade", summary: (name: string) => `Trade with ${name}. Review both cards before completing it.`, back: "Back", expires: (value: string) => `Expires ${value}`, expired: "Deadline passed", loading: "Opening offer…", missing: "Couldn't open this offer. Try again.", unavailable: "This offer is no longer available to accept.", highlighted: "Selected offer", updating: "Offers update automatically." },
+  es: { confirm: "Confirmar intercambio", summary: (name: string) => `Intercambio con ${name}. Revisa ambas cartas antes de concluir.`, back: "Volver", expires: (value: string) => `Vence ${value}`, expired: "Plazo terminado", loading: "Abriendo propuesta…", missing: "No se pudo abrir esta propuesta. Reintenta.", unavailable: "Esta propuesta ya no se puede aceptar.", highlighted: "Propuesta seleccionada", updating: "Las propuestas se actualizan automáticamente." },
+});
 
 export function Trades({ recipientHandle = "", requestedId = "", offeredId = "", onOpenCard }: { recipientHandle?: string; requestedId?: string; offeredId?: string; onOpenCard: (id: string) => void }) {
   const t = useT(S);
+  const p = useT(P);
   const locale = useLocale();
   const { me, players } = useData();
   const { owned } = useMyCards();
@@ -65,14 +75,18 @@ export function Trades({ recipientHandle = "", requestedId = "", offeredId = "",
   const [counter, setCounter] = useState<TradeOffer>();
   const [recipient, setRecipient] = useState<PublicProfile>();
   const [folder, setFolder] = useState<TradeFolder>("incoming");
-  const [page, setPage] = useState<TradePage>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState<string | undefined>(recipientHandle ? "lookup" : undefined);
   const [error, setError] = useState<string>();
-  const [listError, setListError] = useState(false);
   const [notice, setNotice] = useState<"sent" | "done">();
+  const [confirmation, setConfirmation] = useState<TradeOffer>();
+  const [detailId, setDetailId] = useState<string>();
+  const [detail, setDetail] = useState<{ id: string; offer?: TradeOffer; failed?: boolean }>();
+  const focused = useRef<string | undefined>(undefined);
   const userId = me?.id;
+  const { page, error: listError, more, moreBusy, now } = useTradeOffers(userId, folder, revision);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "always" });
 
   useEffect(() => {
     if (!recipientHandle || !userId) return;
@@ -86,22 +100,26 @@ export function Trades({ recipientHandle = "", requestedId = "", offeredId = "",
   }, [recipientHandle, userId]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !detailId) return;
     const controller = new AbortController();
-    api.trades(folder, undefined, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setPage(result);
+    api.trade(detailId, controller.signal).then(({ offer }) => {
+      if (!controller.signal.aborted) {
+        setDetail({ id: detailId, offer });
+        if (focused.current !== detailId) requestAnimationFrame(() => {
+          const element = document.getElementById(`trade-${detailId}`);
+          if (element) { element.focus({ preventScroll: true }); element.scrollIntoView({ block: "start" }); focused.current = detailId; }
+        });
+      }
     }).catch(() => {
-      if (!controller.signal.aborted) setListError(true);
+      if (!controller.signal.aborted) setDetail({ id: detailId, failed: true });
     });
     return () => controller.abort();
-  }, [folder, revision, userId]);
+  }, [detailId, revision, userId, now]);
 
   const refreshOffers = () => {
     void refreshMyCards();
     void refreshTradeLists();
     tradesChanged();
-    setPage(undefined);
-    setListError(false);
     setRevision((value) => value + 1);
   };
 
@@ -156,24 +174,21 @@ export function Trades({ recipientHandle = "", requestedId = "", offeredId = "",
     setBusy(id); setError(undefined); setNotice(undefined);
     try {
       await api.tradeAction(id, action);
-      setNotice("done"); refreshOffers();
+      setNotice("done"); setConfirmation(undefined); refreshOffers();
     } catch (failure) { showError(failure); refreshOffers(); } finally { setBusy(undefined); }
   };
-  const more = async () => {
-    if (!page?.next) return;
-    setBusy("more"); setError(undefined);
-    try {
-      const next = await api.trades(folder, page.next);
-      setPage({ offers: [...page.offers, ...next.offers], next: next.next });
-    } catch (failure) { showError(failure); } finally { setBusy(undefined); }
-  };
+
+  const selectedOffer = detail?.id === detailId ? detail?.offer : undefined;
+  const offers = selectedOffer ? [selectedOffer, ...(page?.offers ?? []).filter((offer) => offer.id !== selectedOffer.id)] : page?.offers ?? [];
+  const confirmOffer = confirmation && (offers.find((offer) => offer.id === confirmation.id) ?? confirmation);
+  const canAccept = confirmOffer?.status === "pending" && confirmOffer.expiresAt > now && confirmOffer.recipient.id === userId;
 
   if (!me) return <section className="flex flex-col gap-4"><h1 className={pageTitle}>{t.title}</h1><p className="text-sm text-zinc-300">{t.login}</p><div className="max-w-sm"><SignInOptions /></div></section>;
 
   return (
     <section className="mx-auto flex max-w-4xl flex-col gap-6">
       <h1 className={pageTitle}>{t.title}</h1>
-      <TradeActivity revision={revision} onView={(key) => { setFolder(key); refreshOffers(); requestAnimationFrame(() => document.getElementById("trade-offers")?.scrollIntoView({ block: "start" })); }} />
+      <TradeActivity revision={revision} onView={(key, id) => { focused.current = undefined; setFolder(key); setDetailId(id); refreshOffers(); }} />
       <TradeMatchesPanel disabled={!!busy} onChoose={(match) => { void startDraft(match.handle, match.receive, match.give); }} />
       {error && <p role="alert" className="text-sm text-red-300">{t.errors[error] ?? t.errors.failed}</p>}
       {notice && <p role="status" className="text-sm text-emerald-300">{t[notice]}</p>}
@@ -195,13 +210,7 @@ export function Trades({ recipientHandle = "", requestedId = "", offeredId = "",
               <>
                 <div className="flex flex-col gap-4 sm:flex-row">
                   {([{ key: "offered", label: t.give, cards: give }, { key: "requested", label: t.receive, cards: receive }] as const).map(({ key, label, cards }) => (
-                    <label key={key} className="flex min-w-0 flex-1 flex-col gap-2 text-sm text-zinc-300">
-                      {label}
-                      <select className={`${field} w-full`} required disabled={!!busy} value={draft[key]} onChange={(event) => updateDraft({ [key]: event.target.value })}>
-                        <option value="">{t.choose}</option>
-                        {cards.map((player) => <option key={player.id} value={player.id}>{player.name} · {player.hero} · {getPlayerOvr(player)} {t.ovr}</option>)}
-                      </select>
-                    </label>
+                    <TradeCardPicker key={key} label={label} cards={cards} disabled={!!busy} value={draft[key]} onChange={(id) => updateDraft({ [key]: id })} />
                   ))}
                 </div>
                 <TradeCards items={preview} ownSide="offered" onOpenCard={onOpenCard} />
@@ -219,17 +228,20 @@ export function Trades({ recipientHandle = "", requestedId = "", offeredId = "",
       </section>
 
       <div id="trade-offers" role="group" aria-label={t.title} className="flex scroll-mt-24 flex-wrap gap-2">
-        {(["incoming", "outgoing", "history"] as const).map((key) => <button key={key} type="button" disabled={!!busy} aria-pressed={folder === key} onClick={() => { setFolder(key); refreshOffers(); }} className={`${pill(folder === key)} disabled:cursor-wait disabled:opacity-50`}>{t[key]}</button>)}
+        {(["incoming", "outgoing", "history"] as const).map((key) => <button key={key} type="button" disabled={!!busy} aria-pressed={folder === key} onClick={() => { setDetailId(undefined); setFolder(key); refreshOffers(); }} className={`${pill(folder === key)} disabled:cursor-wait disabled:opacity-50`}>{t[key]}</button>)}
         <button type="button" disabled={!!busy} onClick={refreshOffers} className={`${pill(false)} disabled:cursor-wait disabled:opacity-50`}>{t.refresh}</button>
       </div>
+      <p className="text-xs text-zinc-500">{p.updating}</p>
+      {detailId && !selectedOffer && (detail?.id === detailId && detail.failed ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-300"><p>{p.missing}</p><button type="button" className={pill(false)} onClick={refreshOffers}>{t.retry}</button></div> : <p role="status" className="text-sm text-zinc-400">{p.loading}</p>)}
       {listError ? <div role="alert" className="flex flex-col items-start gap-3 text-sm text-red-300"><p>{t.errors.failed}</p><button type="button" onClick={refreshOffers} className={primaryBtn}>{t.retry}</button></div>
         : !page ? <p role="status" className="text-sm text-zinc-400">{t.loading}</p>
-          : page.offers.length === 0 && <p className="text-sm text-zinc-400">{t.empty}</p>}
-      {page?.offers.map((offer) => {
+          : offers.length === 0 && <p className="text-sm text-zinc-400">{t.empty}</p>}
+      {offers.map((offer) => {
         const sender = offer.sender.id === me.id;
         const other = sender ? offer.recipient : offer.sender;
         return (
-          <article key={offer.id} className="noir-glass flex flex-col gap-5 rounded-2xl p-4 sm:p-6">
+          <article key={offer.id} id={`trade-${offer.id}`} tabIndex={-1} className={`noir-glass flex scroll-mt-24 flex-col gap-5 rounded-2xl p-4 focus-visible:outline-2 focus-visible:outline-dl-text sm:p-6 ${offer.id === detailId ? "ring-2 ring-dl-text" : ""}`}>
+            {offer.id === detailId && <p className="text-xs font-bold text-dl-text">{p.highlighted}</p>}
             <header className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 font-bold wrap-anywhere text-dl-text">{other.name}{other.handle && ` · @${other.handle}`}</p>
               <p className="text-xs font-bold text-zinc-300">{offer.replacedBy ? t.replaced : t.statuses[offer.status]}</p>
@@ -238,11 +250,12 @@ export function Trades({ recipientHandle = "", requestedId = "", offeredId = "",
             <TradeCards items={offer.items} ownSide={sender ? "offered" : "requested"} onOpenCard={onOpenCard} />
             <p className="text-xs text-zinc-400">{t.created} <time dateTime={new Date(offer.createdAt * 1000).toISOString()}>{date.format(offer.createdAt * 1000)}</time></p>
             <p className="text-sm text-zinc-300">{t.expires} <time dateTime={new Date(offer.expiresAt * 1000).toISOString()}>{date.format(offer.expiresAt * 1000)}</time></p>
+            {offer.status === "pending" && <p className="text-sm font-bold text-dl-text">{offer.expiresAt <= now ? p.expired : p.expires(relative.format(tradeTimeLeft(offer.expiresAt, now).value, tradeTimeLeft(offer.expiresAt, now).unit))}</p>}
             {offer.status === "pending" && <>
               <p className="text-sm font-bold text-dl-text">{sender ? t.awaitingOther : t.awaitingYou}</p>
               {!sender && <p className="text-sm text-zinc-300">{t.conditions}</p>}
               <div className="flex flex-wrap gap-2">
-                {!sender && <button type="button" disabled={!!busy} onClick={() => act(offer.id, "accept")} className={primaryBtn}>{busy === offer.id ? t.working : t.accept}</button>}
+                {!sender && <button type="button" disabled={!!busy || offer.expiresAt <= now} onClick={() => { setError(undefined); focused.current = offer.id; setDetailId(offer.id); setDetail({ id: offer.id, offer }); setConfirmation(offer); }} className={primaryBtn}>{busy === offer.id ? t.working : t.accept}</button>}
                 {!sender && <button type="button" disabled={!!busy} className={`${pill(false)} disabled:opacity-50`} onClick={() => { void startDraft(offer.sender.handle ?? offer.sender.id, offer.items.find((item) => item.side === "offered")?.playerId ?? "", offer.items.find((item) => item.side === "requested")?.playerId ?? "", offer); }}>{t.counter}</button>}
                 <button type="button" disabled={!!busy} onClick={() => act(offer.id, sender ? "cancel" : "decline")} className={`${pill(false)} disabled:cursor-wait disabled:opacity-50`}>{sender ? t.cancel : t.decline}</button>
               </div>
@@ -250,12 +263,20 @@ export function Trades({ recipientHandle = "", requestedId = "", offeredId = "",
           </article>
         );
       })}
-      {page?.next && <button type="button" disabled={!!busy} onClick={more} className={`${primaryBtn} self-center`}>{busy === "more" ? t.working : t.more}</button>}
+      {page?.next && <button type="button" disabled={!!busy || moreBusy} onClick={more} className={`${primaryBtn} self-center`}>{moreBusy ? t.working : t.more}</button>}
+      {confirmOffer && <Dialog title={p.confirm} busy={!!busy} onClose={() => setConfirmation(undefined)}>
+        <p className="text-sm text-zinc-300">{p.summary(confirmOffer.sender.name)}</p>
+        <TradeCards items={confirmOffer.items} ownSide="requested" />
+        <p className="text-sm text-zinc-300">{t.conditions}</p>
+        {!canAccept && <p role="alert" className="text-sm text-red-300">{p.unavailable}</p>}
+        {error && <p role="alert" className="text-sm text-red-300">{t.errors[error] ?? t.errors.failed}</p>}
+        <div className="flex flex-wrap gap-3"><button type="button" disabled={!!busy || !canAccept} className={primaryBtn} onClick={() => { void act(confirmOffer.id, "accept"); }}>{busy ? t.working : p.confirm}</button><button type="button" disabled={!!busy} className={`${pill(false)} disabled:opacity-50`} onClick={() => setConfirmation(undefined)}>{p.back}</button></div>
+      </Dialog>}
     </section>
   );
 }
 
-function TradeCards({ items, ownSide, onOpenCard }: { items: TradeItem[]; ownSide: TradeSide; onOpenCard: (id: string) => void }) {
+function TradeCards({ items, ownSide, onOpenCard }: { items: TradeItem[]; ownSide: TradeSide; onOpenCard?: (id: string) => void }) {
   const t = useT(S);
   const { players } = useData();
   return (
@@ -264,7 +285,7 @@ function TradeCards({ items, ownSide, onOpenCard }: { items: TradeItem[]; ownSid
         <div key={side} className="flex min-w-0 flex-col items-center gap-3">
           <h3 className="text-sm font-bold text-zinc-300">{index === 0 ? t.give : t.receive}</h3>
           {items.filter((item) => item.side === side).map((item) => (
-            <Card key={item.player.id} player={item.player} variant="medium" onOpen={players.some((player) => player.id === item.playerId) ? () => onOpenCard(item.playerId!) : undefined} />
+            <Card key={item.player.id} player={item.player} variant="medium" onOpen={onOpenCard && players.some((player) => player.id === item.playerId) ? () => onOpenCard(item.playerId!) : undefined} />
           ))}
         </div>
       ))}

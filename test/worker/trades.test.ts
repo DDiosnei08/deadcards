@@ -33,6 +33,25 @@ async function owned(userId: string) {
 }
 
 describe("Troca de cartas", () => {
+  it("abre a proposta exata apenas para seus participantes, inclusive no histórico", async () => {
+    const { sender, recipient, third, input } = await setup();
+    await request(sender.cookie, "", "POST", input);
+    expect((await request(undefined, `/${input.id}`)).status).toBe(401);
+    expect((await request(third.cookie, `/${input.id}`)).status).toBe(404);
+    expect((await request(sender.cookie, `/${crypto.randomUUID()}`)).status).toBe(404);
+    expect((await request(sender.cookie, `/${input.id}`, "POST", {})).status).toBe(405);
+    for (const person of [sender, recipient]) {
+      const response = await request(person.cookie, `/${input.id}`);
+      expect(response.status).toBe(200);
+      const { offer } = await response.json<{ offer: TradeOffer }>();
+      expect(offer.id).toBe(input.id);
+      expect(offer.items).toHaveLength(2);
+    }
+    await request(recipient.cookie, `/${input.id}/decline`, "POST");
+    const { offer } = await (await request(sender.cookie, `/${input.id}`)).json<{ offer: TradeOffer }>();
+    expect(offer.status).toBe("declined");
+    expect((await request(third.cookie, `/${input.id}`)).status).toBe(404);
+  });
   const lists = (cookie: string | undefined, body?: unknown, suffix = "") => SELF.fetch(`http://test/api/trade-lists${suffix}`, {
     method: body === undefined ? "GET" : "PUT", headers: { ...(cookie ? { cookie } : {}), "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
   });

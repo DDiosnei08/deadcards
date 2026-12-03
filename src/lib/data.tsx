@@ -53,6 +53,7 @@ export const api = {
   profilePreferences: (signal?: AbortSignal) => get<ProfilePreferences>(PROFILE_PREFERENCES_PATH, signal),
   saveProfilePreferences: (cardAvatar: boolean) => call(PROFILE_PREFERENCES_PATH, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardAvatar }) }) as Promise<ProfilePreferences>,
   tradeProfile: (handle: string) => get<PublicProfile>(`/api/users/${encodeURIComponent(handle)}`),
+  trade: (id: string, signal?: AbortSignal) => get<{ offer: import("./trades").TradeOffer }>(`${TRADES_PATH}/${encodeURIComponent(id)}`, signal),
   trades: (folder: TradeFolder, before?: number, signal?: AbortSignal) =>
     get<TradePage>(`${TRADES_PATH}?folder=${folder}${before ? `&before=${before}` : ""}`, signal),
   createTrade: (body: CreateTrade) => call(TRADES_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),

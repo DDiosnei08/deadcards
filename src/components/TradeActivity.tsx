@@ -11,7 +11,7 @@ const S = strings({
   es: { notices: "Avisos", unread: (n: number) => `${n} sin leer`, empty: "No hay avisos todavía.", loading: "Cargando…", failed: "No se pudo cargar ahora.", retry: "Reintentar", read: "Marcar todos como leídos", saving: "Espera…", more: "Mostrar más", view: "Ver propuestas", matches: "Encontrar intercambios", matchHint: "Marca lo que buscas y ofreces en Colección. Aquí aparecen personas con intereses recíprocos.", noMatches: "Sin coincidencias por ahora. Actualiza tus listas o inténtalo más tarde.", refresh: "Actualizar sugerencias", propose: "Proponer intercambio", give: "Entregas", receive: "Recibes", events: { offer: "envió una propuesta", counter: "envió una contrapropuesta", accepted: "aceptó el intercambio", declined: "rechazó la propuesta", cancelled: "canceló la propuesta", expired: "Propuesta vencida" } },
 });
 
-export function TradeActivity({ revision, onView }: { revision: number; onView: (folder: TradeFolder) => void }) {
+export function TradeActivity({ revision, onView }: { revision: number; onView: (folder: TradeFolder, id: string) => void }) {
   const t = useT(S);
   const locale = useLocale();
   const [page, setPage] = useState<TradeNotifications>();
@@ -60,7 +60,7 @@ export function TradeActivity({ revision, onView }: { revision: number; onView: 
                 <p className={notice.read ? "text-zinc-300" : "font-bold text-dl-text"}>{notice.other.name} · {t.events[notice.kind]}</p>
                 <time dateTime={new Date(notice.createdAt * 1000).toISOString()} className="text-xs text-zinc-400">{new Date(notice.createdAt * 1000).toLocaleString(locale)}</time>
               </div>
-              <button type="button" className={pill(false)} onClick={() => onView(notice.status === "pending" ? notice.kind === "offer" || notice.kind === "counter" ? "incoming" : "outgoing" : "history")}>{t.view}</button>
+              <button type="button" className={pill(false)} onClick={() => onView(notice.status === "pending" ? notice.kind === "offer" || notice.kind === "counter" ? "incoming" : "outgoing" : "history", notice.tradeId)}>{t.view}</button>
             </li>)}
           </ul>
           {page.next && <button type="button" disabled={busy} className={`${primaryBtn} self-start`} onClick={more}>{busy ? t.saving : t.more}</button>}

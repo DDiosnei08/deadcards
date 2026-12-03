@@ -145,6 +145,11 @@ export async function trades(env: Env, request: Request, rest: string): Promise<
     if (request.method === "POST") return create(env, request, user.id);
     return bad("method", 405);
   }
+  if (/^[0-9a-f-]{36}$/i.test(rest)) {
+    if (request.method !== "GET") return bad("method", 405);
+    const offer = await readOne(env, rest, user.id);
+    return offer ? json({ offer }) : bad("not_found", 404);
+  }
   const match = /^([0-9a-f-]{36})\/(accept|decline|cancel)$/i.exec(rest);
   if (!match) return bad("not_found", 404);
   if (request.method !== "POST") return bad("method", 405);
