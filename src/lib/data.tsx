@@ -64,7 +64,8 @@ export const api = {
   daily: () => get<DailyStatus>(DAILY_PATH),
   claimDaily: () => post<DailyClaim>(DAILY_CLAIM_PATH),
   saveDailyRewards: (rewards: DailyReward[]) =>
-    call(DAILY_REWARDS_PATH, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ rewards }) }),
+    // a resposta é o estado do resgate com os marcos salvos
+    call(DAILY_REWARDS_PATH, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ rewards }) }).then((b) => b as unknown as DailyStatus),
   openPack: (id: string) => post<{ cards: { id: string; kind: PackKind }[]; test?: boolean }>(`/api/packs/${encodeURIComponent(id)}/open`),
   upload: async (folder: "players" | "teams" | "heroes" | "home" | "packs" | "events", file: File) =>
     (await call(`/api/upload/${folder}`, { method: "POST", headers: { "content-type": file.type }, body: file })).url!,

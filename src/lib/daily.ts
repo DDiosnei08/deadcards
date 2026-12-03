@@ -60,7 +60,7 @@ export type DailyMe = {
   lost: number;
 };
 
-export type DailyMilestone = { day: number; pack: InventoryPack["type"] | null };
+export type DailyMilestone = { day: number; packTypeId: string; pack: InventoryPack["type"] | null };
 export type DailyStatus = { length: number; rewards: DailyMilestone[]; me: DailyMe | null };
 export type DailyClaim = { status: DailyStatus; day: number; pack: InventoryPack | null };
 

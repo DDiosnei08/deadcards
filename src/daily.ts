@@ -28,7 +28,7 @@ async function status(env: Env, userId: string | null, rewards: DailyReward[], n
   const row = userId ? await streakOf(env, userId) : null;
   return {
     length,
-    rewards: rewards.map((r) => ({ day: r.day, pack: byId.get(r.packTypeId) ?? null })),
+    rewards: rewards.map((r) => ({ day: r.day, packTypeId: r.packTypeId, pack: byId.get(r.packTypeId) ?? null })),
     me: userId ? dailyMe(row, length, now) : null,
   };
 }

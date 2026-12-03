@@ -17,6 +17,7 @@ import { ArtBank } from "./ArtBank";
 import { Icon } from "../components/Icon";
 import { Range } from "../components/Range";
 import { PackArt } from "../components/Pack";
+import { DAILY_MAX_DAY, DAILY_MAX_REWARDS } from "../lib/daily";
 import { FINISH_LOOKS, FINISH_PRESETS, STAMP_MAX, resolveFinish, type PackFinish } from "../lib/packFinish";
 import { downloadBlob } from "../lib/cardImage";
 import { PACK_SOUNDS, hasPackFile, previewPackSound, renderPackSoundWav, type PackSoundId, type SoundHandle } from "../lib/packSounds";
@@ -30,6 +31,7 @@ const SECTIONS = [
   { id: "calendar", label: "Calendário" },
   { id: "packs", label: "Packs" },
   { id: "codes", label: "Códigos" },
+  { id: "daily", label: "Resgate diário" },
   { id: "universal", label: "Coleção universal" },
   { id: "art", label: "Artes enviadas" },
   { id: "sounds", label: "Sons" },
@@ -139,6 +141,7 @@ export function Editor({ editId, onEditId }: { editId: string | null; onEditId: 
           {section === "calendar" && <div className="flex flex-col gap-10"><CalendarEditor /><TournamentsForm /></div>}
           {section === "packs" && <PacksForm />}
           {section === "codes" && <CodesForm />}
+          {section === "daily" && <DailyForm />}
           {section === "universal" && <UniversalCollection onEdit={pick} />}
           {section === "sounds" && <SoundsForm />}
           {section === "art" && <ArtBank />}
@@ -1055,6 +1058,81 @@ function FinishFields({ finish, onChange }: { finish?: PackFinish; onChange: (f:
         <input className={input} value={cur.stamp ?? ""} maxLength={STAMP_MAX} placeholder="Ex.: Edição limitada"
           onChange={(e) => onChange({ ...cur, stamp: e.target.value || undefined })} />
       </Field>
+    </div>
+  );
+}
+
+/** Resgate diário: marcos (dia do ciclo → pack). O último marco define o tamanho do ciclo; sem marcos, o resgate some do site. */
+function DailyForm() {
+  const [types, setTypes] = useState<PackType[]>([]);
+  const [rows, setRows] = useState<{ key: string; day: number; packTypeId: string }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    Promise.all([api.packTypes(), api.daily()]).then(([t, s]) => {
+      setTypes(t);
+      setRows(s.rewards.map((r) => ({ key: newId("m"), day: r.day, packTypeId: r.packTypeId })));
+    }).catch((e: Error) => setMsg(`Erro: ${e.message}`));
+  }, []);
+  if (!rows) return <Toast msg={msg} />;
+
+  const set = (key: string, patch: Partial<{ day: number; packTypeId: string }>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const dayError = (r: { day: number }) => !Number.isInteger(r.day) || r.day < 1 || r.day > DAILY_MAX_DAY || rows.filter((x) => x.day === r.day).length > 1;
+  const packOf = (id: string) => types.find((t) => t.id === id);
+  const invalid = rows.some((r) => dayError(r) || !packOf(r.packTypeId));
+  const length = rows.reduce((m, r) => Math.max(m, Number.isInteger(r.day) ? r.day : 0), 0);
+  const add = () => setRows([...rows, { key: newId("m"), day: Math.min(DAILY_MAX_DAY, length + 1), packTypeId: types[0]?.id ?? "" }]);
+  const save = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const saved = (await api.saveDailyRewards(rows.map(({ day, packTypeId }) => ({ day, packTypeId })))).rewards;
+      setRows(saved.map((r) => ({ key: newId("m"), day: r.day, packTypeId: r.packTypeId })));
+      setMsg(saved.length ? "Marcos salvos!" : "Resgate diário desligado.");
+    } catch (e) { setMsg(`Erro: ${(e as Error).message}`); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-6">
+      <p className="text-sm text-pretty text-zinc-300">
+        Cada marco dá um pack no dia do ciclo escolhido. O último marco fecha o ciclo e, no dia seguinte, ele recomeça no dia 1. Faltou um dia, a pessoa volta ao dia 1.
+        {length > 0 && <span className="text-zinc-100"> Ciclo atual: {length} {length === 1 ? "dia" : "dias"}.</span>}
+      </p>
+      {rows.length === 0 && <p className="rounded-2xl bg-zinc-950/40 p-4 text-sm text-zinc-300">Nenhum marco. Sem marcos, o resgate diário fica escondido no site.</p>}
+      <ul className="flex flex-col gap-3">
+        {/* a ordem por dia vem ao carregar e ao salvar; enquanto digita, a linha não pula de lugar */}
+        {rows.map((r) => {
+          const pack = packOf(r.packTypeId);
+          const bad = dayError(r);
+          return (
+            <li key={r.key} className="flex flex-wrap items-end gap-3 rounded-2xl bg-zinc-950/40 p-3">
+              {pack ? <PackArt name={pack.name} art={pack.art} finish={pack.finish} size="xs" /> : <span className="flex aspect-3/2 w-24 items-center justify-center rounded-xl bg-red-950/50 text-[10px] font-bold text-red-300 uppercase">sem pack</span>}
+              <div className="w-24">
+                <Field label="Dia">
+                  <input type="number" min={1} max={DAILY_MAX_DAY} className={`${input} ${bad ? "border-red-400" : ""}`} value={Number.isNaN(r.day) ? "" : r.day} aria-invalid={bad}
+                    onChange={(e) => set(r.key, { day: e.target.value === "" ? Number.NaN : Math.round(Number(e.target.value)) })} />
+                </Field>
+              </div>
+              <div className="min-w-48 flex-1">
+                <Field label="Pack">
+                  <select className={`${input} ${pack ? "" : "border-red-400"}`} value={pack ? r.packTypeId : ""} aria-invalid={!pack} onChange={(e) => set(r.key, { packTypeId: e.target.value })}>
+                    {!pack && <option value="">Pack apagado: escolha outro</option>}
+                    {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <button type="button" className={`${ghost} min-h-11`} onClick={() => setRows(rows.filter((x) => x.key !== r.key))}>Tirar</button>
+              {bad && <p className="w-full text-xs text-red-300">Dia de 1 a {DAILY_MAX_DAY}, sem repetir.</p>}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={`${ghost} min-h-11 sm:min-h-0`} onClick={add} disabled={rows.length >= DAILY_MAX_REWARDS || !types.length}>+ Marco</button>
+        <button type="button" className={primary} onClick={save} disabled={busy || invalid}>{busy ? "Salvando…" : "Salvar marcos"}</button>
+        {rows.length >= DAILY_MAX_REWARDS && <span className="text-xs text-zinc-400">Até {DAILY_MAX_REWARDS} marcos.</span>}
+        <Toast msg={msg} />
+      </div>
     </div>
   );
 }
