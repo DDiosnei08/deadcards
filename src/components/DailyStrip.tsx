@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, useData } from "../lib/data";
 import { strings, useT } from "../lib/i18n";
 import { LAST_CHANCE_HOURS, cycleDay, hoursToMidnight, type DailyMilestone, type DailyStatus } from "../lib/daily";
@@ -37,6 +37,9 @@ const S = strings({
     failed: "Não deu para resgatar agora.",
     loadFailed: "Não deu para carregar o resgate diário.",
     retry: "Tentar de novo",
+    here: "hoje",
+    dayN: (n: number) => `dia ${n}`,
+    mile: (d: number, name: string, got: boolean) => `Dia ${d}: ${name}${got ? " (resgatado)" : ""}`,
   },
   en: {
     title: "Daily reward",
@@ -65,6 +68,9 @@ const S = strings({
     failed: "Couldn't claim right now.",
     loadFailed: "Couldn't load the daily reward.",
     retry: "Try again",
+    here: "today",
+    dayN: (n: number) => `day ${n}`,
+    mile: (d: number, name: string, got: boolean) => `Day ${d}: ${name}${got ? " (claimed)" : ""}`,
   },
   es: {
     title: "Recompensa diaria",
@@ -93,6 +99,9 @@ const S = strings({
     failed: "No se pudo reclamar ahora.",
     loadFailed: "No se pudo cargar la recompensa diaria.",
     retry: "Reintentar",
+    here: "hoy",
+    dayN: (n: number) => `día ${n}`,
+    mile: (d: number, name: string, got: boolean) => `Día ${d}: ${name}${got ? " (reclamado)" : ""}`,
   },
 });
 
@@ -127,7 +136,7 @@ function progress(s: DailyStatus) {
 
 /**
  * Faixa do resgate diário. `compact`: a manchete da Home (uma linha, abre a maleta ali mesmo);
- * sem ele, a versão da aba Resgatar com a trilha do ciclo, recorde e o aviso de que packs são grátis.
+ * sem ele, a versão da aba Resgatar com a trilha de maletas do ciclo, recorde e o aviso de que packs são grátis.
  */
 export function DailyStrip({ compact = false, onPack, onMore }: { compact?: boolean; onPack?: (packId: string) => void; onMore?: () => void }) {
   const t = useT(S);
@@ -248,14 +257,12 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
   }
 
   return (
-    <section aria-labelledby="daily-title" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
-      {next?.pack && <div className="flex justify-center"><PackArt name={next.pack.name} art={next.pack.art} finish={next.pack.finish} size="sm" alive={!!me && !me.claimedToday} /></div>}
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+    <section aria-labelledby="daily-title" className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 id="daily-title" className="text-sm font-extrabold tracking-[0.2em] text-area uppercase title-depth">{t.title}</h2>
           <span className="text-xs font-bold tracking-widest text-zinc-300 uppercase tabular-nums">{t.dayOf(Math.max(done, today || 0) || 1, status.length)}</span>
         </div>
-        <Track length={status.length} done={done} today={today} rewards={status.rewards} />
+        <Road length={status.length} done={done} marker={today || (me?.claimedToday ? done : 0)} live={todayIsPack} rewards={status.rewards} />
         <p className="text-sm text-pretty text-zinc-200">{line}</p>
         {next && <NextLine m={next} inDays={inDays} />}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -265,7 +272,6 @@ export function DailyStrip({ compact = false, onPack, onMore }: { compact?: bool
         </div>
         {notes}
         <p className="text-xs text-zinc-500">{t.free}</p>
-      </div>
     </section>
   );
 }
@@ -281,22 +287,61 @@ function NextLine({ m, inDays }: { m: DailyMilestone; inDays: number }) {
   );
 }
 
-/** Trilha do ciclo: o feito preenchido, hoje marcado e um tíquete em cada dia de pack. */
-function Track({ length, done, today, rewards }: { length: number; done: number; today: number; rewards: DailyMilestone[] }) {
+const ROAD_PAD = 36; // margem das pontas: metade da maleta, para a do dia 1 e a do último dia não cortarem
+const ROAD_CASE = 64; // largura da maleta 2xs (w-16)
+
+/**
+ * Trilha de maletas: um ponto por dia do ciclo e a maleta de verdade em cada dia de pack.
+ * O passo entre os dias estica para ocupar a largura, mas nunca fica menor que o necessário para as maletas
+ * não se encostarem; se não couber, a trilha rola de lado e abre centrada em `marker` (hoje).
+ */
+function Road({ length, done, marker, live, rewards }: { length: number; done: number; marker: number; live: boolean; rewards: DailyMilestone[] }) {
+  const t = useT(S);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // menor distância entre dois marcos, para as maletas caberem lado a lado
+  const gap = rewards.reduce((g, r, i) => (i ? Math.min(g, r.day - rewards[i - 1].day) : g), length);
+  const minStep = Math.min(48, Math.max(22, Math.ceil((ROAD_CASE + 8) / Math.max(1, gap))));
+  const step = length > 1 ? Math.max(minStep, (width - 2 * ROAD_PAD) / (length - 1)) : 0;
+  const x = (d: number) => ROAD_PAD + (d - 1) * step;
+  const full = 2 * ROAD_PAD + (length - 1) * step;
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (el && marker && el.scrollWidth > el.clientWidth) el.scrollLeft = ROAD_PAD + (marker - 1) * step - el.clientWidth / 2;
+  }, [marker, step]);
+
   return (
-    <div aria-hidden="true" className="flex flex-col gap-1.5">
-      <div className="relative h-2 rounded-full bg-zinc-800">
-        <div className="absolute inset-y-0 left-0 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(done / length) * 100}%` }} />
-        {today > 0 && <div className="absolute inset-y-0 rounded-full bg-area/35" style={{ left: `${((today - 1) / length) * 100}%`, width: `${100 / length}%` }} />}
+    <>
+      <div ref={wrap} aria-hidden="true" className="scrollbar-thin overflow-x-auto overscroll-x-contain pb-1">
+        <div className="relative h-22" style={{ width: full }}>
+          <div className="absolute inset-x-0 top-14 h-1 rounded-full bg-zinc-800" />
+          {done > 0 && <div className="absolute top-14 left-0 h-1 rounded-full bg-area transition-[width] duration-300 motion-reduce:transition-none" style={{ width: x(done) }} />}
+          {Array.from({ length }, (_, i) => i + 1).map((d) => d === marker ? (
+            <span key={d} className="absolute top-[49px] size-4.5 -translate-x-1/2 rounded-full bg-dl-black ring-3 ring-area" style={{ left: x(d) }} />
+          ) : (
+            <span key={d} className={`absolute top-[52px] size-3 -translate-x-1/2 rounded-full ${d <= done ? "bg-area" : "bg-zinc-700"}`} style={{ left: x(d) }} />
+          ))}
+          {rewards.map((r) => (
+            <div key={r.day} className={`absolute top-0 -translate-x-1/2 transition-opacity duration-300 ${r.day <= done ? "opacity-45" : ""}`} style={{ left: x(r.day) }}>
+              {r.pack ? <PackArt name={r.pack.name} art={r.pack.art} finish={r.pack.finish} size="2xs" alive={live && r.day === marker} /> : <span className="block h-[43px] w-16" />}
+            </div>
+          ))}
+          {rewards.map((r) => r.day !== marker && (
+            <span key={r.day} className={`absolute top-18 -translate-x-1/2 text-[10px] font-bold whitespace-nowrap tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`} style={{ left: x(r.day) }}>{t.dayN(r.day)}</span>
+          ))}
+          {marker > 0 && <span className="absolute top-18 -translate-x-1/2 text-[10px] font-extrabold tracking-widest whitespace-nowrap text-area uppercase" style={{ left: x(marker) }}>{t.here}</span>}
+        </div>
       </div>
-      <div className="relative h-4">
-        {rewards.map((r) => (
-          <span key={r.day} className={`absolute top-0 flex -translate-x-full items-center gap-0.5 text-[10px] font-bold tabular-nums ${r.day <= done ? "text-area" : "text-zinc-500"}`}
-            style={{ left: `${(r.day / length) * 100}%` }}>
-            <Icon name="ticket" className="size-3" />{r.day}
-          </span>
-        ))}
-      </div>
-    </div>
+      <ol className="sr-only">
+        {rewards.map((r) => <li key={r.day}>{t.mile(r.day, r.pack?.name ?? t.gone, r.day <= done)}</li>)}
+      </ol>
+    </>
   );
 }
