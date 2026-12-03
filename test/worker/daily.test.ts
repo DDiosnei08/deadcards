@@ -77,6 +77,14 @@ describe("Resgate diário", () => {
     expect((await claim(cookie)).body).toMatchObject({ day: 1, pack: null, status: { me: { streak: 3, best: 3, cycles: 1 } } });
   });
 
+  it("ciclo de um dia só: todo resgate é dia de pack e fecha o ciclo", async () => {
+    await setRewards([{ day: 1, packTypeId: "pack-semanal" }]);
+    const { cookie, userId } = await login("fan");
+    expect((await claim(cookie)).body).toMatchObject({ day: 1, pack: { type: { id: "pack-semanal" } }, status: { me: { streak: 1, cycles: 1 } } });
+    await rewind(userId, 1);
+    expect((await claim(cookie)).body).toMatchObject({ day: 1, pack: { type: { id: "pack-semanal" } }, status: { me: { streak: 2, cycles: 2 } } });
+  });
+
   it("marcos: só admin, validados, e pack em uso não pode ser apagado", async () => {
     const { cookie } = await login("admvicli", ["twitch"], ADMIN);
     const { cookie: fan } = await login("fan");
