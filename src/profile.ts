@@ -1,4 +1,5 @@
 import { artistInfo } from "./artists";
+import { profileStreak } from "./daily";
 import { currentUser } from "./auth";
 import type { Env } from "./worker";
 import { sniffImage } from "./artSubmissions";
@@ -65,6 +66,7 @@ export async function publicProfile(env: Env, key: string): Promise<Response> {
     cards: cards.results.map((r) => r.player_id!),
     favorites: favorites.results.map((r) => r.player_id!),
     artist: await artistInfo(env, userId),
+    streak: await profileStreak(env, userId),
   };
   const preferences = await readProfilePreferences(env, userId);
   if (preferences.cardAvatar && preferences.card) result.avatarCard = preferences.card;
