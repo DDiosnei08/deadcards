@@ -298,7 +298,7 @@ function Shell() {
     <>
       {/* luz do fundo: a Home pega o azul de Times e Times fica no bege do site; as outras abas, a cor da área */}
       <RitualBackground color={tab === "home" ? areaTier("teams").c : tab === "teams" ? undefined : TAB_AREA[tab] && areaTier(TAB_AREA[tab]).c} artist={tab === "profile" && artistProfile} />
-      {/* cabeçalho sem caixa: no topo é transparente; rolando, uma sombra escura desce atrás dele para o menu seguir legível */}
+      {/* cabeçalho sem caixa: no topo é transparente; rolando, ganha um fundo escuro quase opaco para títulos grandes não aparecerem por trás do menu */}
       <header className="sticky top-0 z-40">
         <ScrollShade />
         {/* uma faixa fina, que some nas pontas, marca onde o cabeçalho acaba */}
@@ -434,5 +434,5 @@ function ScrollShade() {
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
-  return <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-[170%] bg-linear-to-b from-dl-black from-55% to-transparent transition-opacity duration-200 ${down ? "opacity-100" : "opacity-0"}`} />;
+  return <span aria-hidden="true" className={`pointer-events-none absolute inset-0 -z-10 bg-dl-black shadow-[0_10px_28px_rgba(16,19,13,0.85)] transition-opacity duration-200 ${down ? "opacity-100" : "opacity-0"}`} />;
 }
