@@ -7,7 +7,7 @@ import { TierList } from "./views/TierList";
 import { Collection } from "./views/Collection";
 import { Redeem } from "./views/Redeem";
 import { Spotlight } from "./components/Spotlight";
-import { Login } from "./views/Login";
+import { Login, SignInGate } from "./views/Login";
 import { Account } from "./components/Account";
 import { finishLink, type LinkResult } from "./lib/authClient";
 import { Editor } from "./views/Editor";
@@ -348,8 +348,8 @@ function Shell() {
             {tab === "redeem" && <Redeem onOpenCard={setSpotlight} />}
             {tab === "compare" && <Lab sub={lab ?? "dream"} squad={squad} onSub={(s) => { setSquad(undefined); setLab(s === "compare" ? "compare" : undefined); }} onSquadEdit={() => setSquad(undefined)} onOpenCard={setSpotlight} />}
             {tab === "profile" && profileId && <Profile key={profileId} userId={profileId} onOpenCard={setSpotlight} onRedeem={() => setTab("redeem")} onArtist={setArtistProfile} />}
-            {tab === "settings" && me && <Settings link={linkResult} />}
-            {tab === "art" && me && <ArtSubmit />}
+            {tab === "settings" && (me ? <Settings link={linkResult} /> : <SignInGate page="settings" />)}
+            {tab === "art" && (me ? <ArtSubmit /> : <SignInGate page="art" />)}
             {tab === "editor" && me?.admin && <Editor editId={editId} onEditId={setEditId} />}
             {(tab === "privacy" || tab === "terms") && <Legal page={tab} />}
             {tab === "feedback" && <Feedback />}
