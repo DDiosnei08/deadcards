@@ -80,7 +80,7 @@ export function Login() {
         transition={{ type: "spring", stiffness: 240, damping: 22 }}
       >
         <h1>
-          <a href="/" aria-label={t.home} className="rounded-md font-display text-xl font-extrabold tracking-[0.18em] text-zinc-100 uppercase transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100">Cardslock</a>
+          <a href="/" aria-label={t.home} className="inline-flex min-h-11 items-center rounded-md font-display text-xl font-extrabold tracking-[0.18em] text-zinc-100 uppercase transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-100">Cardslock</a>
         </h1>
         <p className="text-sm text-balance text-zinc-300">{t.why}</p>
         <SignInOptions />

@@ -306,9 +306,9 @@ function Shell() {
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:h-20 sm:px-6 lg:px-8">
           <button type="button" onClick={() => setTab("home")} className="brand-badge group flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-md text-left active:scale-[0.98]">
             <span aria-hidden="true" className="size-3 rotate-45 rounded-[3px] bg-dl-text shadow-[0_0_14px_rgba(255,239,215,0.8)] transition-transform duration-200 group-hover:rotate-135 motion-reduce:transition-none sm:size-3.5" />
-            <span className="font-display text-xl font-black tracking-[0.2em] text-white uppercase title-depth sm:text-[2rem]">Cards<span className="text-dl-text">lock</span></span>
+            <span className="font-display text-xl font-black tracking-[0.2em] text-white uppercase title-depth sm:text-[2rem] lg:text-2xl lg:tracking-[0.16em] xl:text-[2rem] xl:tracking-[0.2em]">Cards<span className="text-dl-text">lock</span></span>
           </button>
-          <nav className="hidden flex-1 items-center justify-center gap-1 xl:flex" aria-label={t.mainNav}>
+          <nav className="hidden flex-1 items-center justify-center gap-0.5 lg:flex xl:gap-1" aria-label={t.mainNav}>
             {TABS.map((id) => (
               <button
                 key={id}
@@ -316,14 +316,14 @@ function Shell() {
                 data-nav={id}
                 onClick={() => go(id)}
                 aria-current={tab === id ? "page" : undefined}
-                className={`relative flex min-h-10 cursor-pointer items-center rounded-lg px-3 text-xl font-bold tracking-widest whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 xl:px-4 ${tab === id ? "text-dl-black" : "text-zinc-300 hover:bg-zinc-100/10 hover:text-white"}`}
+                className={`relative flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-lg font-bold tracking-wider whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 xl:px-4 xl:text-xl xl:tracking-widest ${tab === id ? "text-dl-black" : "text-zinc-300 hover:bg-zinc-100/10 hover:text-white"}`}
               >
                 {tab === id && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-lg bg-dl-text shadow-[0_0_18px_rgba(255,239,215,0.35)]" transition={{ type: "spring", stiffness: 380, damping: 30 }} />}
                 <span className="relative">{t.tabs[id]}</span>
               </button>
             ))}
           </nav>
-          <div className="ml-auto flex shrink-0 items-center gap-2 xl:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
             <LangMenu />
             <Account onProfile={() => { if (me) openProfile(me.handle ?? me.id); }} onArt={() => setTab("art")} onSettings={() => setTab("settings")} onEditor={() => setTab("editor")} />
           </div>
@@ -357,33 +357,33 @@ function Shell() {
       </main>
       </div>
 
-      <footer className="mt-6 border-t border-zinc-200/10 pb-[calc(4rem+env(safe-area-inset-bottom))] xl:pb-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-zinc-400 sm:px-6 lg:px-8">
-          <a href={REPO} target="_blank" rel="noreferrer" className="flex items-center gap-2 font-bold tracking-wider text-zinc-300 uppercase hover:text-white">
+      <footer className="mt-6 border-t border-zinc-200/10 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-1 p-4 text-xs text-zinc-300 sm:p-6 lg:px-8">
+          <a href={REPO} target="_blank" rel="noreferrer" className={`flex items-center gap-2 font-bold tracking-wider text-zinc-300 uppercase ${footLink}`}>
             <GitHubIcon /> {t.github}
           </a>
-          <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label={t.projectLinks}>
-            <button type="button" onClick={() => setTab("feedback")} className="cursor-pointer hover:text-white">{t.feedback}</button>
-            <a href={`${REPO}/blob/main/CONTRIBUTING.md`} target="_blank" rel="noreferrer" className="hover:text-white">{t.contribute}</a>
-            <button type="button" onClick={() => setTab("privacy")} className="cursor-pointer hover:text-white">{t.privacy}</button>
-            <button type="button" onClick={() => setTab("terms")} className="cursor-pointer hover:text-white">{t.terms}</button>
+          <nav className="flex flex-wrap gap-x-5" aria-label={t.projectLinks}>
+            <button type="button" onClick={() => setTab("feedback")} className={`cursor-pointer ${footLink}`}>{t.feedback}</button>
+            <a href={`${REPO}/blob/main/CONTRIBUTING.md`} target="_blank" rel="noreferrer" className={footLink}>{t.contribute}</a>
+            <button type="button" onClick={() => setTab("privacy")} className={`cursor-pointer ${footLink}`}>{t.privacy}</button>
+            <button type="button" onClick={() => setTab("terms")} className={`cursor-pointer ${footLink}`}>{t.terms}</button>
           </nav>
         </div>
-        <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 pb-6 text-xs text-zinc-500 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 pb-6 text-xs text-zinc-400 sm:px-6 lg:px-8">
         <p>
           {t.managed}{" "}
-          <a href="https://www.youtube.com/@hagizao" target="_blank" rel="noreferrer" className="text-zinc-300 hover:text-white">YouTube</a> ·{" "}
-          <a href="https://www.twitch.tv/hagizao" target="_blank" rel="noreferrer" className="text-zinc-300 hover:text-white">Twitch</a> ·{" "}
-          <a href="https://kick.com/hagizao" target="_blank" rel="noreferrer" className="text-zinc-300 hover:text-white">Kick</a>.{" "}
+          <a href="https://www.youtube.com/@hagizao" target="_blank" rel="noreferrer" className={inlineLink}>YouTube</a> ·{" "}
+          <a href="https://www.twitch.tv/hagizao" target="_blank" rel="noreferrer" className={inlineLink}>Twitch</a> ·{" "}
+          <a href="https://kick.com/hagizao" target="_blank" rel="noreferrer" className={inlineLink}>Kick</a>.{" "}
           {t.notAffiliated} {t.freePacks}
         </p>
         <p>
-          {t.edl[0]} <a href="https://edl.gg" target="_blank" rel="noreferrer" className="text-zinc-300 hover:text-white">edl.gg</a>{t.edl[1]}
+          {t.edl[0]} <a href="https://edl.gg" target="_blank" rel="noreferrer" className={inlineLink}>edl.gg</a>{t.edl[1]}
         </p>
         </div>
       </footer>
 
-      <nav className="noir-glass-strong fixed inset-x-0 bottom-0 z-40 flex border-t border-zinc-200/15 pb-[env(safe-area-inset-bottom)] xl:hidden" aria-label={t.mainNav}>
+      <nav className="noir-glass-strong fixed inset-x-0 bottom-0 z-40 flex border-t border-zinc-200/15 pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label={t.mainNav}>
         {TABS.map((id) => (
           <button
             key={id}
@@ -391,7 +391,7 @@ function Shell() {
             data-nav={id}
             onClick={() => go(id)}
             aria-current={tab === id ? "page" : undefined}
-            className={`flex min-h-16 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 text-[10px] font-bold tracking-wider uppercase focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-100 ${tab === id ? "text-dl-text" : "text-zinc-400 hover:text-zinc-100"}`}
+            className={`flex min-h-16 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold tracking-wide uppercase focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-100 ${tab === id ? "text-dl-text" : "text-zinc-400 hover:text-zinc-100"}`}
           >
             <span className="relative flex h-7 w-12 items-center justify-center">
               {tab === id && <motion.span layoutId="nav-pill-bottom" className="absolute inset-0 rounded-full bg-dl-text/15" transition={{ type: "spring", stiffness: 380, damping: 30 }} />}
@@ -426,6 +426,11 @@ function ReducedMotionNotice() {
 }
 
 /** Fundo do cabeçalho só depois de rolar: um degradê escuro, sem caixa nem borda, para o menu continuar legível. */
+/** Link do rodapé: 44 px de altura no celular (alvo de toque), compacto no desktop. */
+const footLink = "inline-flex min-h-11 items-center rounded-sm hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 sm:min-h-0";
+/** Link dentro do texto do rodapé: a área de toque cresce para cima e para baixo sem mudar a linha. */
+const inlineLink = "relative rounded-sm text-zinc-200 before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100";
+
 function ScrollShade() {
   const [down, setDown] = useState(false);
   useEffect(() => {

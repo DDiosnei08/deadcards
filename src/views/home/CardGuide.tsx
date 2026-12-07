@@ -177,7 +177,7 @@ export function CardGuide({ sample }: { sample: Player }) {
                 onBlur={() => setHot(null)}
                 onClick={() => setHot((h) => (h === part ? null : part))}
                 style={markAt(part, boxes[part])}
-                className={`${MARK} ${markTone(hot === part)} absolute z-40 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:scale-95`}
+                className={`${MARK} ${markTone(hot === part)} absolute z-40 cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:scale-95`}
               >
                 {i + 1}
               </button>

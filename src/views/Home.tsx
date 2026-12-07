@@ -126,7 +126,7 @@ export function Home({ onOpenTeam, onOpenCard, onNavigate }: { onOpenTeam: (team
       <section className="flex flex-col gap-4" aria-labelledby="home-explore">
         <Reveal><h2 id="home-explore" className={`${homeTitle} deco-gem`}>{t.explore}</h2></Reveal>
         {/* sem caixas: as áreas são colunas separadas por um traço, como em "Quem faz o quê" */}
-        <ul className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-5">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-8 lg:grid-cols-5">
           {AREAS.map((a, i) => (
             <motion.li key={a} className="flex border-l border-zinc-200/15 pl-2" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ ...enter, delay: cascade(i, 0.06) }}>
               <AreaTile icon={AREA_ICON[a]} tier={areaTier(a)} title={t.areas[a][0]} text={t.areas[a][1]} meta={meta[a]} onClick={() => onNavigate(a)} />
@@ -151,8 +151,8 @@ function AreaTile({ icon, tier, title, text, meta, onClick }: { icon: IconName; 
         <span aria-hidden="true" style={{ color: tier.c, filter: `drop-shadow(0 0 ${3 + tier.lvl * 2}px ${tier.c})` }}><Icon name={icon} className="size-6" /></span>
         <Icon name="chevron-right" className="size-5 text-zinc-500 transition-[translate,color] duration-200 group-hover:translate-x-1 group-hover:text-zinc-200" />
       </span>
-      <span className="font-display text-lg tracking-[0.11em] whitespace-nowrap uppercase title-depth" style={{ color: tier.c }}>{title}</span>
-      <span className="text-sm text-pretty text-zinc-300">{text}</span>
+      <span className="font-display text-base tracking-[0.08em] whitespace-nowrap uppercase title-depth sm:text-lg sm:tracking-[0.11em]" style={{ color: tier.c }}>{title}</span>
+      <span className="text-xs text-pretty text-zinc-300 sm:text-sm">{text}</span>
       {meta && <span className="text-xs font-bold tracking-widest text-zinc-400 uppercase">{meta}</span>}
     </button>
   );
@@ -183,7 +183,7 @@ function TeamRow({ r, idx, tier, meta, onOpen }: {
       <span className="w-8 shrink-0 border-b-2 border-(--team-accent) pb-0.5 text-center text-lg font-black text-zinc-300 tabular-nums sm:text-2xl">#{idx + 1}</span>
       <TeamLogo3D team={r.team} className="size-12 sm:size-16" radius={12} tilt={{ rotateX, rotateY }} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="line-clamp-2 font-display text-sm/tight font-extrabold tracking-wide text-pretty break-words text-dl-text uppercase sm:text-xl/tight sm:tracking-wider">{r.team.name}</div>
+        <div className="line-clamp-3 font-display text-sm/tight font-extrabold tracking-wide text-pretty wrap-break-word text-dl-text uppercase sm:line-clamp-2 sm:text-xl/tight sm:tracking-wider">{r.team.name}</div>
         <div className="text-xs font-bold text-zinc-300 sm:text-sm">{meta}</div>
       </div>
       <div className="flex shrink-0 flex-col items-center gap-1">
